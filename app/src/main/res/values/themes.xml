@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Window chrome only; all real styling is done in Compose. -->
+    <style name="Theme.SafePayDemo" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">#FFF3F5F6</item>
+    </style>
+</resources>

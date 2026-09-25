@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">SafePayDemo</string>
+
+    <!-- Risk tiers -->
+    <string name="risk_safe">Safe</string>
+    <string name="risk_warning">Yellow Warning</string>
+    <string name="risk_alert">Red Alert</string>
+
+    <!-- Banner status line -->
+    <string name="status_loading_model">Loading fraud model…</string>
+    <string name="status_idle">Tap the mic to start listening</string>
+    <string name="status_listening">Listening…</string>
+    <string name="status_paused">Paused. Tap the mic to continue</string>
+
+    <!-- Probability meter -->
+    <string name="probability_label">fraud probability</string>
+    <string name="percent_format">%1$d%%</string>
+
+    <!-- Transcript -->
+    <string name="transcript_empty">Speak, or play a call recording near the phone. The words the recognizer hears appear here.</string>
+    <string name="transcript_waiting">Waiting for speech…</string>
+
+    <!-- Actions -->
+    <string name="action_reset">Reset</string>
+    <string name="action_start_listening">Start listening</string>
+    <string name="action_stop_listening">Stop listening</string>
+    <string name="action_open_settings">Open settings</string>
+
+    <!-- Errors -->
+    <string name="error_model_load">The fraud model could not be loaded: %1$s</string>
+    <string name="error_model_inference">The text could not be analyzed: %1$s</string>
+    <string name="error_permission_denied">Microphone access is off. Allow it in Settings to listen.</string>
+    <string name="error_speech_unavailable">Speech recognition is not available on this device. Install or enable Google speech services and try again.</string>
+    <string name="error_speech_network">Speech recognition could not reach its service. Check the connection or download an offline language pack.</string>
+    <string name="error_speech_audio">The microphone could not be read. Close other apps that use it, then tap the mic.</string>
+    <string name="error_speech_language">The recognizer on this device does not support the selected language. Download it in the speech service settings.</string>
+    <string name="error_speech_generic">Speech recognition stopped (error %1$d). Tap the mic to try again.</string>
+</resources>
