@@ -16,36 +16,26 @@ All computation, speech-to-text processing, keyword matching, and ONNX neural in
 ---
 
 ## Architecture & Data Flow
-
 ```
-[ Live Audio Stream (16kHz PCM) ]
-               │
-               ▼
-[ AudioRecorder Ring Buffer ]
-               │
-               ▼
-[ On-Device Whisper STT (whisper.cpp JNI) ] ──► Cleaned Sliding Window Transcript
-                                                             │
-               ┌─────────────────────────────────────────────┴─────────────────────────────────────────────┐
-               │                                                                                          │
-               ▼                                                                                          ▼
-[ Local Threat Cache (ScamKeywordMatcher) ]                                                [ NLP Fraud Classifier (DistilBERT ONNX) ]
-  • Sub-millisecond regex & keyword lookup                                                   • INT8 Quantized ONNX Model
-  • High-risk triggers (OTP, AnyDesk, UPI PIN, APK)                                         • HuggingFace Tokenizer via DJL
-               │                                                                                          │
-               └─────────────────────────────────────────────┬────────────────────────────────────────────┘
-                                                             │
-                                                             ▼
-                                             [ Multi-Modal Decision Fusion ]
-                                                             │
-                                                             ▼
-                                     [ Real-Time UI & Haptic Alert System ]
-                                     • Safe (<30%) | Warning (30-70%) | Red Alert (>70%)
-                                     • Live Latency Metrics (STT + ONNX + Total)
+┌───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
+│                                           STRICT ON-DEVICE PROCESSING BOUNDARY                                                        │
+│                                (All computation, lookup, and scoring remain local to the mobile device)                               │
+│                                                                                                                                       │
+│                                 ┌─────────────────────── ACOUSTIC PIPELINE ───────────────────────┐                                   │
+│                            ┌───►│ [ MFCC and Pitch Extraction ] ──► [ Voice Analysis Module ]     │───┐                               │
+│                            │    └──────────────────────────────────────── (SVM or Neural Net) ────┘   │                               │
+│  [ Live Audio Stream ] ────┤                                                                          ├───► [ Risk Scoring & ] ──► Safe (<30%)
+│  (Real-time mic input)     │    ┌───────────────────── TEXT ANALYSIS PIPELINE ────────────────────┐   │     [ Decision Engine ] ──► Yellow Warning (30-70%)
+│                            └───►│ [ Speech to Text ] ──► [ Cleaned Text ] ──► [ NLP Fraud Model ] │───┘                         ──► Red Alert (>70%)
+│                                 │ (Whisper or Vosk)       (Transcript)     │   (DistilBERT / BERT)│                                   │
+│                                 └─────────────────────────────────────────┼───────────────────────┘                                   │
+│                                                                           ▲                                                           │
+│                                 ┌─────────────────────────────────────────┴───────────────────────┐                                   │
+│                                 │ [ Local Memory / Threat Cache ]                                 │                                   │
+│                                 │ (Scam keywords and hotlists)                                    │                                   │
+│                                 └─────────────────────────────────────────────────────────────────┘                                   │
+└───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
-
----
-
 ## Project Progress & Capabilities
 
 | Feature | Status | Implementation Details |
