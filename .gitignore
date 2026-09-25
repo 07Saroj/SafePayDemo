@@ -1,0 +1,28 @@
+# Gradle & Local build output
+.gradle/
+build/
+app/build/
+/captures/
+
+# Local configuration & environment (SENSITIVE)
+/local.properties
+/TempFolder/
+app/TempFolder/
+
+# Android Studio & IDE files
+/.idea/
+*.iml
+.DS_Store
+
+# C++ / NDK native build artifacts
+.externalNativeBuild/
+.cxx/
+/app/.cxx/
+
+# Keystores & Signing Keys (SENSITIVE)
+*.jks
+*.keystore
+*.p12
+
+# OS / Misc
+Thumbs.db

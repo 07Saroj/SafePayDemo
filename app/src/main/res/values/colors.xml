@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Risk tiers: banner background + the text colour that sits on it -->
+    <color name="risk_safe">#FF1B7F4B</color>
+    <color name="risk_safe_on">#FFFFFFFF</color>
+    <color name="risk_warning">#FFFFC21A</color>
+    <color name="risk_warning_on">#FF2B1E00</color>
+    <color name="risk_alert">#FFC62828</color>
+    <color name="risk_alert_on">#FFFFFFFF</color>
+
+    <!-- Launcher icon -->
+    <color name="ic_launcher_background">#FF0E4D5C</color>
+</resources>
