@@ -1,0 +1,2 @@
+   # Mark the whisper.cpp third-party library as vendored
+   app/src/main/cpp/whisper.cpp/** linguist-vendored
