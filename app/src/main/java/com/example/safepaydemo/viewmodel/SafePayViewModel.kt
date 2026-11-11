@@ -196,7 +196,7 @@ class SafePayViewModel(application: Application) : AndroidViewModel(application)
                 continue
             }
             val inferenceLatencyMs = System.currentTimeMillis() - startTime
-            val fusedProbability = maxOf(modelProbability, keywordResult.hotlistRiskScore)
+            val fusedProbability = modelProbability
             withContext(Dispatchers.Main.immediate) {
                 applyRisk(
                     requestSessionId = request.sessionId,

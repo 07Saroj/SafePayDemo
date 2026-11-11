@@ -27,7 +27,7 @@ object ScamKeywordMatcher {
 
     private val RULES = listOf(
         // High Severity Triggers (Direct financial / remote access threats)
-        KeywordRule("OTP Request", Regex("(?i)\\b(otp|one\\s*time\\s*password|verification\\s*code)\\b"), Severity.HIGH),
+        KeywordRule("OTP", Regex("(?i)\\b(otp|one\\s*time\\s*password|verification\\s*code)\\b"), Severity.HIGH),
         KeywordRule("UPI PIN / CVV", Regex("(?i)\\b(upi\\s*pin|cvv|card\\s*number|atm\\s*pin)\\b"), Severity.HIGH),
         KeywordRule("Remote Access Tool", Regex("(?i)\\b(anydesk|teamviewer|quicksupport|rustdesk|screen\\s*share|screen\\s*sharing)\\b"), Severity.HIGH),
         KeywordRule("APK Malware Link", Regex("(?i)\\b(apk|download\\s*app|install\\s*app|unknown\\s*link|sideload)\\b"), Severity.HIGH),

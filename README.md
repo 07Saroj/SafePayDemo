@@ -50,12 +50,12 @@ All computation, speech-to-text processing, keyword matching, and ONNX neural in
 
 ## Pending Implementation & Roadmap
 
-| Feature / Module | Status | Planned Details |
-| :--- | :---: | :--- |
-| **Acoustic Pipeline (Voice Analysis)** | **Pending** | Extract MFCCs, pitch, and energy features to train a voice analysis model (SVM / TFLite) for vocal stress and voice cloning detection. |
-| **In-Call System Overlay** | **Pending** | Implement a `ForegroundService` with `SYSTEM_ALERT_WINDOW` permission to display floating risk alerts over incoming phone calls and UPI apps (GPay, PhonePe, Paytm). |
-| **Phone State Broadcast Receiver** | **Pending** | Listen to `TelephonyManager.ACTION_PHONE_STATE_CHANGED` to automatically start and stop analysis when a phone call connects or disconnects. |
-| **Expanded Multilingual Dataset Fine-Tuning** | **Pending** | Fine-tune the NLP model on an expanded dataset of Indian English, Hinglish, and Hindi scam dialogues with regional loanwords. |
+| Feature / Module |    Status     | Planned Details |
+| :--- |:-------------:| :--- |
+| **Acoustic Pipeline (Voice Analysis)** | **On-going**  | Extract MFCCs, pitch, and energy features to train a voice analysis model (SVM / TFLite) for vocal stress and voice cloning detection. |
+| **In-Call System Overlay** |  **Pending**  | Implement a `ForegroundService` with `SYSTEM_ALERT_WINDOW` permission to display floating risk alerts over incoming phone calls and UPI apps (GPay, PhonePe, Paytm). |
+| **Phone State Broadcast Receiver** |  **Pending**  | Listen to `TelephonyManager.ACTION_PHONE_STATE_CHANGED` to automatically start and stop analysis when a phone call connects or disconnects. |
+| **Expanded Multilingual Dataset Fine-Tuning** | **In Future** | Fine-tune the NLP model on an expanded dataset of Indian English, Hinglish, and Hindi scam dialogues with regional loanwords. |
 
 ---
 
