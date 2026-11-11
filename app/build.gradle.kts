@@ -11,6 +11,7 @@ android {
 
     defaultConfig {
         applicationId = "com.example.safepaydemo"
+        applicationIdSuffix = ".v2"
         // DJL's Android artifacts (ai.djl.android:core) and DJL's java.nio.file usage
         // require API 26+, so minSdk is 26 rather than 24.
         minSdk = 26
