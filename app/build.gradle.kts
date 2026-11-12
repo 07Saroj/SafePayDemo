@@ -3,6 +3,7 @@ import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.plugin.compose")
+    id("com.android.legacy-kapt")
 }
 
 android {
@@ -107,8 +108,9 @@ dependencies {
     implementation("com.facebook.fbjni:fbjni:0.7.0")
 
     // --- Room Database ---
-    val roomVersion = "2.6.1"
+    val roomVersion = "2.7.1"
     implementation("androidx.room:room-runtime:$roomVersion")
     implementation("androidx.room:room-ktx:$roomVersion")
-    annotationProcessor("androidx.room:room-compiler:$roomVersion")
+    "kapt"("androidx.room:room-compiler:$roomVersion")
+    "kapt"("org.jetbrains.kotlin:kotlin-metadata-jvm:2.4.10")
 }
