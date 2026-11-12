@@ -8,40 +8,107 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
+import android.provider.Settings
+import android.util.Log
 import androidx.core.app.NotificationCompat
 import com.example.safepaydemo.R
 import com.example.safepaydemo.audio.SpeakerphoneManager
+import com.example.safepaydemo.model.FraudClassifier
+import com.example.safepaydemo.model.RiskLevel
+import com.example.safepaydemo.model.ScamKeywordMatcher
+import com.example.safepaydemo.speech.SpeechEvent
+import com.example.safepaydemo.stt.WhisperSpeechCaptureManager
+import com.example.safepaydemo.ui.FloatingAlertOverlay
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class SafePayOverlayService : Service() {
 
     private lateinit var speakerphoneManager: SpeakerphoneManager
+    private var overlay: FloatingAlertOverlay? = null
+    private var speechManager: WhisperSpeechCaptureManager? = null
+    private var classifier: FraudClassifier? = null
+
+    private val serviceJob = Job()
+    private val serviceScope = CoroutineScope(Dispatchers.Main + serviceJob)
+
+    private val inferenceRequests = Channel<String>(Channel.CONFLATED)
+    private var segments = mutableListOf<String>()
+    private var currentPartial = ""
 
     override fun onCreate() {
         super.onCreate()
         speakerphoneManager = SpeakerphoneManager(this)
+        speechManager = WhisperSpeechCaptureManager(application)
+
+        serviceScope.launch(Dispatchers.IO) {
+            try {
+                classifier = FraudClassifier.load(applicationContext)
+                Log.i(TAG, "FraudClassifier loaded successfully in SafePayOverlayService")
+            } catch (e: Exception) {
+                Log.e(TAG, "Failed to load FraudClassifier in overlay service", e)
+            }
+        }
+
+        serviceScope.launch(Dispatchers.Default) {
+            runInferenceLoop()
+        }
+
+        serviceScope.launch {
+            speechManager?.events?.collect { event ->
+                onSpeechEvent(event)
+            }
+        }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             ACTION_START_OVERLAY -> {
-                val phoneNumber = intent.getStringExtra(EXTRA_PHONE_NUMBER)
+                val phoneNumber = intent.getStringExtra(EXTRA_PHONE_NUMBER) ?: ""
                 val isSavedContact = intent.getBooleanExtra(EXTRA_IS_SAVED_CONTACT, false)
-                val contactName = intent.getStringExtra(EXTRA_CONTACT_NAME)
+                val contactName = intent.getStringExtra(EXTRA_CONTACT_NAME) ?: ""
 
                 createNotificationChannel()
                 val notification = buildNotification(phoneNumber, contactName, isSavedContact)
 
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                    startForeground(
-                        NOTIFICATION_ID,
-                        notification,
-                        ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE,
-                    )
-                } else {
-                    startForeground(NOTIFICATION_ID, notification)
+                try {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                        startForeground(
+                            NOTIFICATION_ID,
+                            notification,
+                            ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE,
+                        )
+                    } else {
+                        startForeground(NOTIFICATION_ID, notification)
+                    }
+                } catch (e: Exception) {
+                    Log.e(TAG, "startForeground failed", e)
                 }
 
                 speakerphoneManager.onCallConnected(isSavedContact)
+
+                if (Settings.canDrawOverlays(this)) {
+                    if (overlay == null) {
+                        overlay = FloatingAlertOverlay(
+                            context = this,
+                            speakerphoneManager = speakerphoneManager,
+                            onDismissRequest = ::stopOverlayService,
+                        )
+                    }
+                    overlay?.show(
+                        phoneNumber = phoneNumber,
+                        isSavedContact = isSavedContact,
+                        contactName = contactName,
+                    )
+                } else {
+                    Log.w(TAG, "SYSTEM_ALERT_WINDOW permission missing; overlay view not attached.")
+                }
+
+                speechManager?.start()
             }
 
             ACTION_STOP_OVERLAY -> {
@@ -51,17 +118,77 @@ class SafePayOverlayService : Service() {
         return START_NOT_STICKY
     }
 
-    override fun onBind(intent: Intent?): IBinder? = null
+    private fun onSpeechEvent(event: SpeechEvent) {
+        when (event) {
+            is SpeechEvent.Partial -> {
+                currentPartial = event.text
+                overlay?.updateTranscript(contextWindow(segments, currentPartial))
+                requestClassification()
+            }
+            is SpeechEvent.Final -> {
+                segments.add(event.text)
+                currentPartial = ""
+                overlay?.updateTranscript(contextWindow(segments, currentPartial))
+                requestClassification()
+            }
+            is SpeechEvent.Failure -> {
+                Log.w(TAG, "Speech capture error: ${event.message}")
+            }
+        }
+    }
 
-    override fun onDestroy() {
-        speakerphoneManager.restoreNormalAudio()
-        super.onDestroy()
+    private fun requestClassification() {
+        val text = contextWindow(segments, currentPartial)
+        if (text.isNotBlank()) {
+            inferenceRequests.trySend(text)
+        }
+    }
+
+    private fun contextWindow(segments: List<String>, partial: String): String {
+        val words = ArrayList<String>()
+        for (segment in segments) words += segment.split(WHITESPACE)
+        words += partial.split(WHITESPACE)
+        return words.filter { it.isNotEmpty() }.takeLast(MAX_CONTEXT_WORDS).joinToString(" ")
+    }
+
+    private suspend fun runInferenceLoop() {
+        for (text in inferenceRequests) {
+            val keywordResult = ScamKeywordMatcher.evaluate(text)
+            val modelProbability = classifier?.predict(text) ?: 0f
+            val fusedProbability = maxOf(modelProbability, keywordResult.hotlistRiskScore)
+            val level = RiskLevel.fromProbability(fusedProbability)
+
+            withContext(Dispatchers.Main) {
+                overlay?.updateRisk(
+                    probability = fusedProbability,
+                    level = level,
+                    matchedKeywords = keywordResult.matchedKeywords,
+                )
+            }
+        }
     }
 
     private fun stopOverlayService() {
+        speechManager?.stop(flush = false)
         speakerphoneManager.restoreNormalAudio()
+        overlay?.dismiss()
+        overlay = null
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
+    }
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onDestroy() {
+        serviceJob.cancel()
+        speechManager?.release()
+        speechManager = null
+        classifier?.close()
+        classifier = null
+        speakerphoneManager.restoreNormalAudio()
+        overlay?.dismiss()
+        overlay = null
+        super.onDestroy()
     }
 
     private fun createNotificationChannel() {
@@ -96,6 +223,8 @@ class SafePayOverlayService : Service() {
     }
 
     companion object {
+        private const val TAG = "SafePayOverlayService"
+
         const val ACTION_START_OVERLAY = "com.example.safepaydemo.action.START_OVERLAY"
         const val ACTION_STOP_OVERLAY = "com.example.safepaydemo.action.STOP_OVERLAY"
 
@@ -105,5 +234,7 @@ class SafePayOverlayService : Service() {
 
         private const val NOTIFICATION_ID = 1001
         private const val CHANNEL_ID = "safepay_call_guard_channel"
+        private const val MAX_CONTEXT_WORDS = 80
+        private val WHITESPACE = Regex("\\s+")
     }
 }

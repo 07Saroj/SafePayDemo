@@ -20,8 +20,8 @@ object ContactHelper {
      * Safely checks for READ_CONTACTS permission before querying ContactsContract.
      */
     fun getCallerInfo(context: Context, phoneNumber: String?): CallerInfo {
-        if (phoneNumber.isNullOrEmpty()) {
-            return CallerInfo(phoneNumber, isSavedContact = false, contactName = null)
+        if (phoneNumber.isNullOrBlank()) {
+            return CallerInfo(number = null, isSavedContact = false, contactName = null)
         }
 
         val hasPermission = ContextCompat.checkSelfPermission(
@@ -30,7 +30,7 @@ object ContactHelper {
         ) == PackageManager.PERMISSION_GRANTED
 
         if (!hasPermission) {
-            return CallerInfo(phoneNumber, isSavedContact = false, contactName = null)
+            return CallerInfo(number = phoneNumber, isSavedContact = false, contactName = null)
         }
 
         return try {
@@ -39,7 +39,7 @@ object ContactHelper {
                 Uri.encode(phoneNumber),
             )
             val projection = arrayOf(
-                ContactsContract.PhoneLookup.DISPLAY_NAME
+                ContactsContract.PhoneLookup.DISPLAY_NAME,
             )
 
             context.contentResolver.query(uri, projection, null, null, null)?.use { cursor ->
@@ -49,19 +49,19 @@ object ContactHelper {
                     CallerInfo(
                         number = phoneNumber,
                         isSavedContact = true,
-                        contactName = contactName
+                        contactName = contactName,
                     )
                 } else {
                     CallerInfo(
                         number = phoneNumber,
                         isSavedContact = false,
-                        contactName = null
+                        contactName = null,
                     )
                 }
-            } ?: CallerInfo(phoneNumber, isSavedContact = false, contactName = null)
+            } ?: CallerInfo(number = phoneNumber, isSavedContact = false, contactName = null)
         } catch (e: Exception) {
             e.printStackTrace()
-            CallerInfo(phoneNumber, isSavedContact = false, contactName = null)
+            CallerInfo(number = phoneNumber, isSavedContact = false, contactName = null)
         }
     }
 }

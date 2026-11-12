@@ -21,20 +21,22 @@ class CallStateReceiver : BroadcastReceiver() {
         val state = intent.getStringExtra(TelephonyManager.EXTRA_STATE) ?: return
         val incomingNumber = intent.getStringExtra(TelephonyManager.EXTRA_INCOMING_NUMBER)
 
-        if (!incomingNumber.isNullOrEmpty()) {
+        // Only update cached incoming number if incomingNumber is non-null and non-blank.
+        // Android 9+ fires PHONE_STATE twice on RINGING (once with null), so this prevents overwriting.
+        if (!incomingNumber.isNullOrBlank()) {
             cachedIncomingNumber = incomingNumber
         }
 
         when (state) {
             TelephonyManager.EXTRA_STATE_RINGING -> {
-                val numberToQuery = incomingNumber ?: cachedIncomingNumber
-                if (!numberToQuery.isNullOrEmpty()) {
+                val numberToQuery = if (!incomingNumber.isNullOrBlank()) incomingNumber else cachedIncomingNumber
+                if (!numberToQuery.isNullOrBlank()) {
                     cachedIncomingNumber = numberToQuery
                 }
             }
 
             TelephonyManager.EXTRA_STATE_OFFHOOK -> {
-                val activeNumber = incomingNumber ?: cachedIncomingNumber
+                val activeNumber = if (!incomingNumber.isNullOrBlank()) incomingNumber else cachedIncomingNumber
                 val callerInfo = ContactHelper.getCallerInfo(context, activeNumber)
 
                 val serviceIntent = Intent(context, SafePayOverlayService::class.java).apply {
