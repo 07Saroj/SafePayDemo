@@ -13,7 +13,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.example.safepaydemo.ui.SafePayScreen
+import com.example.safepaydemo.ui.MainNavigationScreen
 import com.example.safepaydemo.ui.theme.SafePayDemoTheme
 import com.example.safepaydemo.viewmodel.SafePayViewModel
 
@@ -30,8 +30,6 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
 
-        // Ask for the microphone as soon as the app opens (only on a fresh launch, so rotating
-        // the phone does not re-prompt).
         if (savedInstanceState == null && !hasMicPermission()) {
             permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
         }
@@ -39,10 +37,10 @@ class MainActivity : ComponentActivity() {
         setContent {
             SafePayDemoTheme {
                 val state by viewModel.state.collectAsStateWithLifecycle()
-                SafePayScreen(
-                    state = state,
+                MainNavigationScreen(
+                    viewModel = viewModel,
+                    viewModelUiState = state,
                     onMicClick = ::onMicClick,
-                    onReset = viewModel::reset,
                     onOpenSettings = ::openAppSettings,
                 )
             }
@@ -51,13 +49,11 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        // The user may have granted the permission from system Settings while we were away.
         if (hasMicPermission()) viewModel.onPermissionResult(true)
     }
 
     override fun onStop() {
         super.onStop()
-        // Release the mic when the app leaves the foreground (but not on rotation).
         if (!isChangingConfigurations) viewModel.stopListening()
     }
 
