@@ -105,4 +105,10 @@ dependencies {
 
     // Provides libc++_shared.so needed by libdjl_tokenizer.so
     implementation("com.facebook.fbjni:fbjni:0.7.0")
+
+    // --- Room Database ---
+    val roomVersion = "2.6.1"
+    implementation("androidx.room:room-runtime:$roomVersion")
+    implementation("androidx.room:room-ktx:$roomVersion")
+    annotationProcessor("androidx.room:room-compiler:$roomVersion")
 }

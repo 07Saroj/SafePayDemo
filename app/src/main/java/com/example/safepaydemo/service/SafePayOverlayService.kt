@@ -13,6 +13,8 @@ import android.util.Log
 import androidx.core.app.NotificationCompat
 import com.example.safepaydemo.R
 import com.example.safepaydemo.audio.SpeakerphoneManager
+import com.example.safepaydemo.data.local.SafePayDatabase
+import com.example.safepaydemo.data.local.ScamLogEntity
 import com.example.safepaydemo.model.FraudClassifier
 import com.example.safepaydemo.model.RiskLevel
 import com.example.safepaydemo.model.ScamKeywordMatcher
@@ -39,6 +41,13 @@ class SafePayOverlayService : Service() {
     private val inferenceRequests = Channel<String>(Channel.CONFLATED)
     private var segments = mutableListOf<String>()
     private var currentPartial = ""
+
+    private var currentPhoneNumber = ""
+    private var currentContactName = ""
+    private var currentIsSavedContact = false
+    private var maxRiskProbability = 0f
+    private var maxRiskLevel = RiskLevel.SAFE
+    private val accumulatedMatchedKeywords = mutableSetOf<String>()
 
     override fun onCreate() {
         super.onCreate()
@@ -71,6 +80,15 @@ class SafePayOverlayService : Service() {
                 val phoneNumber = intent.getStringExtra(EXTRA_PHONE_NUMBER) ?: ""
                 val isSavedContact = intent.getBooleanExtra(EXTRA_IS_SAVED_CONTACT, false)
                 val contactName = intent.getStringExtra(EXTRA_CONTACT_NAME) ?: ""
+
+                currentPhoneNumber = phoneNumber
+                currentContactName = contactName
+                currentIsSavedContact = isSavedContact
+                maxRiskProbability = 0f
+                maxRiskLevel = RiskLevel.SAFE
+                accumulatedMatchedKeywords.clear()
+                segments.clear()
+                currentPartial = ""
 
                 createNotificationChannel()
                 val notification = buildNotification(phoneNumber, contactName, isSavedContact)
@@ -158,6 +176,12 @@ class SafePayOverlayService : Service() {
             val fusedProbability = maxOf(modelProbability, keywordResult.hotlistRiskScore)
             val level = RiskLevel.fromProbability(fusedProbability)
 
+            if (fusedProbability > maxRiskProbability) {
+                maxRiskProbability = fusedProbability
+                maxRiskLevel = level
+            }
+            accumulatedMatchedKeywords.addAll(keywordResult.matchedKeywords)
+
             withContext(Dispatchers.Main) {
                 overlay?.updateRisk(
                     probability = fusedProbability,
@@ -169,12 +193,38 @@ class SafePayOverlayService : Service() {
     }
 
     private fun stopOverlayService() {
+        saveCallLogToDatabase()
         speechManager?.stop(flush = false)
         speakerphoneManager.restoreNormalAudio()
         overlay?.dismiss()
         overlay = null
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
+    }
+
+    private fun saveCallLogToDatabase() {
+        val fullTranscript = (segments + currentPartial).filter { it.isNotBlank() }.joinToString(" ")
+        if ((fullTranscript.isBlank()) && (maxRiskProbability == 0f)) return
+
+        val log = ScamLogEntity(
+            phoneNumber = currentPhoneNumber,
+            callerName = currentContactName.ifBlank { currentPhoneNumber.ifBlank { "Unknown Caller" } },
+            isSavedContact = currentIsSavedContact,
+            timestamp = System.currentTimeMillis(),
+            maxRiskProbability = maxRiskProbability,
+            maxRiskLevel = maxRiskLevel.name,
+            matchedKeywords = accumulatedMatchedKeywords.joinToString(", "),
+            fullTranscript = fullTranscript,
+        )
+
+        CoroutineScope(Dispatchers.IO).launch {
+            try {
+                SafePayDatabase.getInstance(applicationContext).scamLogDao().insertScamLog(log)
+                Log.i(TAG, "Persisted call scam log to database")
+            } catch (e: Exception) {
+                Log.e(TAG, "Failed to persist call scam log", e)
+            }
+        }
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
