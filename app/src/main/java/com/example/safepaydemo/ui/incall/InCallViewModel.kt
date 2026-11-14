@@ -161,7 +161,12 @@ class InCallViewModel(application: Application) : AndroidViewModel(application) 
     private suspend fun runInferenceLoop() {
         for (text in inferenceRequests) {
             val keywordResult = ScamKeywordMatcher.evaluate(text)
-            val modelProbability = classifier?.predict(text) ?: 0f
+            val modelProbability = try {
+                classifier?.predict(text) ?: 0f
+            } catch (e: Exception) {
+                Log.e(TAG, "Inference failed for text: \"$text\"", e)
+                0f
+            }
             val fusedProbability = maxOf(modelProbability, keywordResult.hotlistRiskScore)
             val level = RiskLevel.fromProbability(fusedProbability)
 

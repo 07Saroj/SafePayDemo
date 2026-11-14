@@ -333,7 +333,7 @@ private fun WarningRiskCard(
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    text = "⚠️ Medium Risk ($percentage%)",
+                    text = "Medium Risk ($percentage%)",
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                     color = Color.White,
@@ -389,7 +389,7 @@ private fun RedAlertCard(
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             Text(
-                text = "🛑 FRAUD ALERT ($percentage%): Do not share OTP / PIN",
+                text = "FRAUD ALERT ($percentage%)",
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.ExtraBold,
                 color = Color.White,

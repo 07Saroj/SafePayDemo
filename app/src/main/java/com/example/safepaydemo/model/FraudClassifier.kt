@@ -108,9 +108,9 @@ class FraudClassifier private constructor(
     companion object {
         private const val TAG = "FraudClassifier"
 
-        const val MODEL_ASSET = "model_quant.onnx"
-        const val TOKENIZER_ASSET = "tokenizer.json"
-        const val TOKENIZER_CONFIG_ASSET = "tokenizer_config.json"
+        const val MODEL_ASSET = "Text_Model2/BERT_model_quantized.onnx"
+        const val TOKENIZER_ASSET = "Text_Model2/tokenizer (2).json"
+        const val TOKENIZER_CONFIG_ASSET = "Text_Model2/tokenizer_config (2).json"
 
         private const val DEFAULT_MAX_LENGTH = 128
         private const val PAD_TOKEN_ID = 0L // [PAD] is id 0 for BERT-family vocabularies
@@ -119,7 +119,7 @@ class FraudClassifier private constructor(
         private const val ATTENTION_MASK = "attention_mask"
         private const val TOKEN_TYPE_IDS = "token_type_ids"
 
-        // Real files are far larger than this; the bundled placeholders are tiny.
+        // Real files are far larger than this; bundled placeholders are tiny.
         private const val MIN_MODEL_BYTES = 100_000L
         private const val MIN_TOKENIZER_BYTES = 10_000L
 
@@ -130,8 +130,7 @@ class FraudClassifier private constructor(
         fun load(context: Context): FraudClassifier {
             val app = context.applicationContext
 
-            // DJL phones home (EC2 metadata / telemetry) when creating a tokenizer unless told
-            // not to. This app is fully on-device, so switch that off before first use.
+            // Disable DJL telemetry/network calls for strict offline on-device inference.
             System.setProperty("ai.djl.offline", "true")
             System.setProperty("OPT_OUT_TRACKING", "true")
 
@@ -141,7 +140,7 @@ class FraudClassifier private constructor(
 
                 val env = OrtEnvironment.getEnvironment()
                 val session = OrtSession.SessionOptions().use { options ->
-                    options.setIntraOpNumThreads(minOf(4, Runtime.getRuntime().availableProcessors()))
+                    options.setIntraOpNumThreads(2)
                     env.createSession(modelFile.absolutePath, options)
                 }
 
@@ -172,9 +171,11 @@ class FraudClassifier private constructor(
             } catch (t: Throwable) {
                 // Includes ai.onnxruntime.OrtException, UnsatisfiedLinkError from the native
                 // tokenizer library, and DJL's EngineException.
-                throw IllegalStateException(t.message ?: t.javaClass.simpleName, t)
+                throw IllegalStateException(getErrorMessage(t), t)
             }
         }
+
+        private fun getErrorMessage(t: Throwable): String = t.message ?: t.javaClass.simpleName
 
         private fun createTokenizer(tokenizerFile: File, maxLength: Int): HuggingFaceTokenizer {
             val options = mapOf(
@@ -228,7 +229,9 @@ class FraudClassifier private constructor(
                         e,
                     )
                 }
+                target.parentFile?.mkdirs()
                 val tmp = File(context.filesDir, "$name.tmp")
+                tmp.parentFile?.mkdirs()
                 input.use { src -> tmp.outputStream().use { dst -> src.copyTo(dst) } }
                 target.delete()
                 if (!tmp.renameTo(target)) {
@@ -246,7 +249,7 @@ class FraudClassifier private constructor(
 
         private fun assetLengthOrUnknown(context: Context, name: String): Long = try {
             context.assets.openFd(name).use { it.length }
-        } catch (e: IOException) {
+        } catch (_: IOException) {
             -1L // compressed or missing asset: fall back to always re-copying
         }
     }

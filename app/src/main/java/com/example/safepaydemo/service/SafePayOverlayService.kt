@@ -29,12 +29,10 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 class SafePayOverlayService : Service() {
-
     private lateinit var speakerphoneManager: SpeakerphoneManager
     private var overlay: FloatingAlertOverlay? = null
     private var speechManager: WhisperSpeechCaptureManager? = null
     private var classifier: FraudClassifier? = null
-
     private val serviceJob = Job()
     private val serviceScope = CoroutineScope(Dispatchers.Main + serviceJob)
 
@@ -172,7 +170,12 @@ class SafePayOverlayService : Service() {
     private suspend fun runInferenceLoop() {
         for (text in inferenceRequests) {
             val keywordResult = ScamKeywordMatcher.evaluate(text)
-            val modelProbability = classifier?.predict(text) ?: 0f
+            val modelProbability = try {
+                classifier?.predict(text) ?: 0f
+            } catch (e: Exception) {
+                Log.e(TAG, "Inference failed for text: \"$text\"", e)
+                0f
+            }
             val fusedProbability = maxOf(modelProbability, keywordResult.hotlistRiskScore)
             val level = RiskLevel.fromProbability(fusedProbability)
 
@@ -274,14 +277,11 @@ class SafePayOverlayService : Service() {
 
     companion object {
         private const val TAG = "SafePayOverlayService"
-
         const val ACTION_START_OVERLAY = "com.example.safepaydemo.action.START_OVERLAY"
         const val ACTION_STOP_OVERLAY = "com.example.safepaydemo.action.STOP_OVERLAY"
-
         const val EXTRA_PHONE_NUMBER = "extra_phone_number"
         const val EXTRA_IS_SAVED_CONTACT = "extra_is_saved_contact"
         const val EXTRA_CONTACT_NAME = "extra_contact_name"
-
         private const val NOTIFICATION_ID = 1001
         private const val CHANNEL_ID = "safepay_call_guard_channel"
         private const val MAX_CONTEXT_WORDS = 80
