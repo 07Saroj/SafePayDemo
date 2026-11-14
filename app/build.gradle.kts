@@ -23,7 +23,7 @@ android {
         externalNativeBuild {
             cmake {
                 cppFlags("-O3", "-fno-finite-math-only", "-flto")
-                arguments("-DANDROID_STL=c++_shared")
+                arguments("-DANDROID_STL=c++_shared", "-DCMAKE_BUILD_TYPE=Release")
             }
         }
     }

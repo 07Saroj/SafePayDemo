@@ -16,6 +16,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlin.math.abs
 import kotlin.math.max
+import kotlin.math.sqrt
 
 class AudioRecorder(
     private val whisperEngine: WhisperEngine,
@@ -42,6 +43,7 @@ class AudioRecorder(
     private var writePos = 0
     private var totalSamplesRecorded = 0L
     private var totalSamplesProcessed = 0L
+    private var noiseFloorRms = 0.018f
     private val bufferMutex = Mutex()
 
     @Volatile private var isRecording = false
@@ -59,9 +61,10 @@ class AudioRecorder(
         writePos = 0
         totalSamplesRecorded = 0L
         totalSamplesProcessed = 0L
+        noiseFloorRms = 0.018f
 
         try {
-            // 1. Prefer VOICE_RECOGNITION for STT (avoids telephony DSP formant cutting on in-built mic)
+            // 1. Prefer VOICE_RECOGNITION for STT (raw, unclipped audio)
             audioRecord = AudioRecord(
                 MediaRecorder.AudioSource.VOICE_RECOGNITION, sampleRate, channelConfig, audioFormat, minBufferSize
             )
@@ -82,9 +85,10 @@ class AudioRecorder(
                 return
             }
 
-            // Enable Acoustic Echo Canceler if available (helps during speakerphone mode)
+            // Disable EchoCanceler when VOICE_RECOGNITION is active so speech consonants are not clipped
             val sessionId = audioRecord?.audioSessionId ?: 0
-            if (sessionId != 0) {
+            val source = audioRecord?.audioSource ?: -1
+            if (sessionId != 0 && source != MediaRecorder.AudioSource.VOICE_RECOGNITION) {
                 try {
                     if (AcousticEchoCanceler.isAvailable()) {
                         echoCanceler = AcousticEchoCanceler.create(sessionId)?.apply {
@@ -161,7 +165,32 @@ class AudioRecorder(
                 }
 
                 snapshot?.let { rawAudio ->
-                    val normalizedAudio = normalizeAudioBuffer(rawAudio)
+                    // 1. Calculate raw RMS energy and peak amplitude BEFORE normalization
+                    var sumSq = 0.0
+                    var maxAmp = 0.0f
+                    for (sample in rawAudio) {
+                        sumSq += sample * sample
+                        val absSample = abs(sample)
+                        if (absSample > maxAmp) {
+                            maxAmp = absSample
+                        }
+                    }
+                    val rawRms = sqrt(sumSq / rawAudio.size).toFloat()
+
+                    // 2. Adaptive Noise Floor Gate: Stricter speech energy + peak gate
+                    val speechRmsThreshold = maxOf(0.024f, noiseFloorRms * 1.8f)
+                    val isSpeech = rawRms > speechRmsThreshold && maxAmp > 0.075f
+
+                    if (!isSpeech) {
+                        noiseFloorRms = (0.85f * noiseFloorRms + 0.15f * rawRms).coerceIn(0.012f, 0.045f)
+                        withContext(Dispatchers.Main) {
+                            onTranscriptUpdated("$lastFullTranscript | BENCHMARK: 0 ms (silence)")
+                        }
+                        return@let
+                    }
+
+                    // 3. RMS-based gain normalization (targetRms = 0.09f, capped at maxGain = 2.2x)
+                    val normalizedAudio = normalizeAudioBuffer(rawAudio, rawRms)
                     val result = whisperEngine.transcribeBuffer(normalizedAudio, threads)
                     val rawText = result.split(" | BENCHMARK: ")[0].trim()
                     val cleanText = whisperEngine.cleanHallucinations(rawText)
@@ -180,27 +209,20 @@ class AudioRecorder(
     }
 
     /**
-     * Normalizes quiet audio from in-built microphones so Whisper receives optimal speech levels (~0.4 peak).
+     * RMS-based gain normalization to boost quiet speech without amplifying background noise spikes.
      */
-    private fun normalizeAudioBuffer(audio: FloatArray): FloatArray {
-        var maxAmp = 0.0f
-        for (sample in audio) {
-            val absSample = abs(sample)
-            if (absSample > maxAmp) {
-                maxAmp = absSample
-            }
+    private fun normalizeAudioBuffer(audio: FloatArray, rawRms: Float): FloatArray {
+        if (rawRms <= 0f) return audio
+        val targetRms = 0.09f
+        val maxGain = 2.2f
+        val gain = (targetRms / rawRms).coerceAtMost(maxGain)
+        if (gain <= 1.0f) return audio
+
+        val normalized = FloatArray(audio.size)
+        for (i in audio.indices) {
+            normalized[i] = (audio[i] * gain).coerceIn(-1.0f, 1.0f)
         }
-        // If audio amplitude is low (common with in-built phone mic), apply dynamic gain boost (up to 5x)
-        if (maxAmp in 0.01f..0.4f) {
-            val targetPeak = 0.4f
-            val gain = (targetPeak / maxAmp).coerceAtMost(5.0f)
-            val normalized = FloatArray(audio.size)
-            for (i in audio.indices) {
-                normalized[i] = (audio[i] * gain).coerceIn(-1.0f, 1.0f)
-            }
-            return normalized
-        }
-        return audio
+        return normalized
     }
 
     fun stopRecording() {

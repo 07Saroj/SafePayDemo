@@ -74,7 +74,7 @@ Java_com_example_safepaydemo_stt_WhisperEngine_transcribeBuffer(
             sum_sq += floats[i] * floats[i];
         }
         float rms = std::sqrt(sum_sq / static_cast<float>(len));
-        if (rms < 0.01f) { // Silence threshold (~ -40dB)
+        if (rms < 0.012f) { // Silence threshold
             env->ReleaseFloatArrayElements(samples, floats, 0);
             return env->NewStringUTF((" | BENCHMARK: 0 ms for " + std::to_string(static_cast<double>(len) / 16000.0) + "s audio (Silence)").c_str());
         }
@@ -82,9 +82,9 @@ Java_com_example_safepaydemo_stt_WhisperEngine_transcribeBuffer(
 
     auto start_time = std::chrono::high_resolution_clock::now();
 
-
-    whisper_full_params params = whisper_full_default_params(WHISPER_SAMPLING_BEAM_SEARCH);
-    params.beam_search.beam_size = 3;
+    // 2. GREEDY DECODING (best_of = 1) FOR LOW LATENCY
+    whisper_full_params params = whisper_full_default_params(WHISPER_SAMPLING_GREEDY);
+    params.greedy.best_of   = 1;
     params.print_realtime   = false;
     params.print_progress   = false;
     params.print_timestamps = false;
@@ -95,24 +95,25 @@ Java_com_example_safepaydemo_stt_WhisperEngine_transcribeBuffer(
     params.n_threads        = n_threads;
     params.initial_prompt   = kDomainPrompt.c_str();
 
-    // 2. UNIVERSAL ADAPTIVE LOGIC FOR LIVE VS FILE
+    // 3. UNIVERSAL ADAPTIVE LOGIC FOR LIVE VS FILE
     bool is_live_chunk = (len < 16000 * 7);
     if (is_live_chunk) {
         params.single_segment = true;
         params.no_context     = true; // Prevents token bleeding between live chunks
-        params.audio_ctx      = 448;  // Low-latency mode
+        params.audio_ctx      = 384;  // Trimmed audio context matching 3.0s window
     } else {
         params.single_segment = false;
         params.no_context     = false;
         params.audio_ctx      = 0;
     }
 
-    // 3. STRICT HALLUCINATION SUPPRESSION THRESHOLDS
+    // 4. STRICT HALLUCINATION SUPPRESSION THRESHOLDS
     params.suppress_blank             = true;
-    params.suppress_non_speech_tokens = true;
-    params.no_speech_thold            = 0.6f;  // Suppress output if no-speech prob > 60%
-    params.logprob_thold              = -1.0f; // Drop low-confidence token paths
-    params.temperature                = 0.0f;  // Deterministic search
+    params.suppress_nst               = true;   // Suppress non-speech tokens
+    params.no_speech_thold            = 0.70f;  // Suppress output if no-speech prob > 70%
+    params.entropy_thold              = 2.4f;   // Discard repetition loops & low-entropy noise
+    params.logprob_thold              = -0.80f; // Drop low-confidence token paths
+    params.temperature                = 0.0f;   // Deterministic search
 
     if (whisper_full(g_ctx, params, floats, len) != 0) {
         env->ReleaseFloatArrayElements(samples, floats, 0);

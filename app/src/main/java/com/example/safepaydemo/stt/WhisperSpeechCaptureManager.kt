@@ -79,6 +79,15 @@ class WhisperSpeechCaptureManager(context: Context) {
                     return@launch
                 }
                 isModelLoaded = true
+
+                // Optionally check and load Silero VAD model if present in assets/models/
+                withContext(Dispatchers.IO) {
+                    runCatching {
+                        if (whisperEngine.loadVadModelFromAssets(VAD_MODEL_FILE_NAME)) {
+                            Log.i(TAG, "Silero VAD model loaded: $VAD_MODEL_FILE_NAME")
+                        }
+                    }
+                }
             }
 
             if (!_isListening.value) return@launch
@@ -86,7 +95,7 @@ class WhisperSpeechCaptureManager(context: Context) {
             audioRecorder?.stopRecording()
             audioRecorder = AudioRecorder(
                 whisperEngine = whisperEngine,
-                config = WhisperConfig(windowSeconds = 4.0, hopSeconds = 4.0, nThreads = 6),
+                config = WhisperConfig(windowSeconds = 4.0, hopSeconds = 4.0, nThreads = 4),
                 onTranscriptUpdated = { transcriptWithBenchmark ->
                     val parts = transcriptWithBenchmark.split(" | BENCHMARK: ")
                     val cleanText = parts[0].trim()
@@ -136,6 +145,8 @@ class WhisperSpeechCaptureManager(context: Context) {
 
     private companion object {
         const val TAG = "WhisperSpeechCapture"
+        // Default base model. Note: ggml-tiny.en-q5_1.bin or ggml-tiny-q5_1.bin can be used for sub-2s latency on lower-end devices.
         const val MODEL_FILE_NAME = "ggml-base.en-q5_1.bin"
+        const val VAD_MODEL_FILE_NAME = "ggml-silero-vad.bin"
     }
 }
