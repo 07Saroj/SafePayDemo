@@ -23,6 +23,6 @@ app/TempFolder/
 *.jks
 *.keystore
 *.p12
-
+*.onnx
 # OS / Misc
 Thumbs.db

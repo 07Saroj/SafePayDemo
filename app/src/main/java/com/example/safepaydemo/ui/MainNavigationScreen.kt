@@ -6,8 +6,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.History
-import androidx.compose.material.icons.filled.Mic
-import androidx.compose.material.icons.filled.Security
+import androidx.compose.material.icons.filled.QrCodeScanner
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
@@ -27,6 +27,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import com.example.safepaydemo.ui.calllog.CallLogScreen
 import com.example.safepaydemo.ui.dialer.DialerScreen
 import com.example.safepaydemo.ui.protection.ProtectionScreen
+import com.example.safepaydemo.ui.upi.UpiPaymentScreen
 import com.example.safepaydemo.ui.vault.ScamVaultScreen
 import com.example.safepaydemo.viewmodel.SafePayViewModel
 
@@ -36,8 +37,9 @@ enum class NavigationTab(
 ) {
     DIALER("Dialer", Icons.Default.Call),
     CALL_LOGS("Call History", Icons.Default.History),
+    UPI_PAY("UPI Pay", Icons.Default.QrCodeScanner),
     SCAM_VAULT("Scam Vault", Icons.Default.Shield),
-    PROTECTION("Protection", Icons.Default.Security),
+    SETTINGS("Settings", Icons.Default.Settings),
 }
 
 @Composable
@@ -80,25 +82,6 @@ fun MainNavigationScreen(
                         ),
                     )
                 }
-
-                NavigationBarItem(
-                    selected = isInMicSandbox,
-                    onClick = { isInMicSandbox = true },
-                    icon = {
-                        Icon(
-                            imageVector = Icons.Default.Mic,
-                            contentDescription = "Mic Sandbox",
-                        )
-                    },
-                    label = { Text("Sandbox") },
-                    colors = NavigationBarItemDefaults.colors(
-                        selectedIconColor = Color(0xFF10B981),
-                        selectedTextColor = Color(0xFF10B981),
-                        unselectedIconColor = Color.Gray,
-                        unselectedTextColor = Color.Gray,
-                        indicatorColor = Color(0xFF334155),
-                    ),
-                )
             }
         },
     ) { paddingValues ->
@@ -113,15 +96,17 @@ fun MainNavigationScreen(
                     onMicClick = onMicClick,
                     onReset = viewModel::reset,
                     onOpenSettings = onOpenSettings,
+                    onBackClick = { isInMicSandbox = false },
                 )
             } else {
                 when (selectedTab) {
                     0 -> DialerScreen(
-                        onNavigateToProtection = { selectedTab = 3 },
+                        onNavigateToProtection = { selectedTab = 4 },
                     )
                     1 -> CallLogScreen()
-                    2 -> ScamVaultScreen()
-                    3 -> ProtectionScreen(
+                    2 -> UpiPaymentScreen()
+                    3 -> ScamVaultScreen()
+                    4 -> ProtectionScreen(
                         onOpenLiveMicSandbox = { isInMicSandbox = true },
                     )
                 }
