@@ -30,7 +30,7 @@ class WhisperSpeechCaptureManager(context: Context) {
     private val scope = CoroutineScope(Dispatchers.Main + Job())
 
     private val whisperEngine = WhisperEngine(appContext)
-    @Volatile private var isModelLoaded = false
+    @Volatile private var hasAcquiredModel = false
 
     private val _events = MutableSharedFlow<SpeechEvent>(
         extraBufferCapacity = 256,
@@ -64,21 +64,21 @@ class WhisperSpeechCaptureManager(context: Context) {
             }
             if (!_isListening.value) return@launch
 
-            if (!isModelLoaded) {
+            if (!hasAcquiredModel) {
                 val loaded = withContext(Dispatchers.IO) {
                     runCatching {
-                        whisperEngine.loadModelFromAssets(MODEL_FILE_NAME)
+                        whisperEngine.acquireModel(MODEL_FILE_NAME)
                     }.getOrDefault(false)
                 }
                 if (!loaded) {
-                    Log.e(TAG, "Failed to load Whisper model: $MODEL_FILE_NAME")
+                    Log.e(TAG, "Failed to acquire Whisper model: $MODEL_FILE_NAME")
                     fail(
                         SpeechEvent.Failure.Reason.UNAVAILABLE,
                         "Failed to load on-device STT model ($MODEL_FILE_NAME)",
                     )
                     return@launch
                 }
-                isModelLoaded = true
+                hasAcquiredModel = true
 
                 // Optionally check and load Silero VAD model if present in assets/models/
                 withContext(Dispatchers.IO) {
@@ -126,9 +126,11 @@ class WhisperSpeechCaptureManager(context: Context) {
      */
     fun release() {
         stop(flush = false)
-        scope.launch(Dispatchers.IO) {
-            runCatching { whisperEngine.freeModel() }
-            isModelLoaded = false
+        if (hasAcquiredModel) {
+            hasAcquiredModel = false
+            scope.launch(Dispatchers.IO) {
+                runCatching { whisperEngine.releaseModel() }
+            }
         }
     }
 
@@ -145,7 +147,6 @@ class WhisperSpeechCaptureManager(context: Context) {
 
     private companion object {
         const val TAG = "WhisperSpeechCapture"
-        // Default base model. Note: ggml-tiny.en-q5_1.bin or ggml-tiny-q5_1.bin can be used for sub-2s latency on lower-end devices.
         const val MODEL_FILE_NAME = "ggml-base.en-q5_1.bin"
         const val VAD_MODEL_FILE_NAME = "ggml-silero-vad.bin"
     }

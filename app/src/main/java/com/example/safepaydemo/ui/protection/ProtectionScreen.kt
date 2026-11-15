@@ -411,7 +411,12 @@ fun ProtectionScreen(
         Button(
             onClick = {
                 if (micGranted) {
-                    CallManager.startSimulatedIncomingCall(context)
+                    CallManager.startSimulatedIncomingCall(context, delaySeconds = 5)
+                    android.widget.Toast.makeText(
+                        context,
+                        "Incoming scam call in 5s — switch to Home or any app now!",
+                        android.widget.Toast.LENGTH_LONG,
+                    ).show()
                 } else {
                     permissionLauncher.launch(arrayOf(Manifest.permission.RECORD_AUDIO))
                 }

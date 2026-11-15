@@ -1,5 +1,6 @@
 package com.example.safepaydemo.telecom
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
 import android.media.AudioManager
@@ -11,8 +12,10 @@ import android.telecom.InCallService
 import android.telecom.TelecomManager
 import android.telecom.VideoProfile
 import android.util.Log
+import androidx.core.content.ContextCompat
 import com.example.safepaydemo.helper.ContactHelper
-import com.example.safepaydemo.ui.incall.InCallActivity
+import com.example.safepaydemo.model.RiskLevel
+import com.example.safepaydemo.service.SafePayOverlayService
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -28,8 +31,12 @@ object CallManager {
 
     private var inCallServiceRef: WeakReference<InCallService>? = null
 
-    private var isSimulatedCall = false
+    @Volatile
+    var isSimulatedCall = false
+        private set
+
     private var demoRingtone: Ringtone? = null
+    private var appContext: Context? = null
 
     private val _callState = MutableStateFlow(Call.STATE_DISCONNECTED)
     val callState: StateFlow<Int> = _callState.asStateFlow()
@@ -51,6 +58,12 @@ object CallManager {
 
     private val _isSavedContact = MutableStateFlow(false)
     val isSavedContact: StateFlow<Boolean> = _isSavedContact.asStateFlow()
+
+    // Shared live risk state driven by SafePayOverlayService as single pipeline owner
+    val liveRiskProbability = MutableStateFlow(0f)
+    val liveRiskLevel = MutableStateFlow(RiskLevel.SAFE)
+    val liveMatchedKeywords = MutableStateFlow<List<String>>(emptyList())
+    val liveTranscript = MutableStateFlow("")
 
     private val callCallback = object : Call.Callback() {
         override fun onStateChanged(call: Call, state: Int) {
@@ -76,15 +89,34 @@ object CallManager {
 
     fun startSimulatedIncomingCall(
         context: Context,
+        delaySeconds: Int = 5,
         callerName: String = "Unknown Caller",
         phoneNumber: String = "+91 80562 14389",
     ) {
+        appContext = context.applicationContext
+
+        val intent = Intent(context, SafePayOverlayService::class.java).apply {
+            action = SafePayOverlayService.ACTION_SCHEDULE_SIMULATED_CALL
+            putExtra(SafePayOverlayService.EXTRA_DELAY_SECONDS, delaySeconds)
+            putExtra(SafePayOverlayService.EXTRA_CALLER_NAME, callerName)
+            putExtra(SafePayOverlayService.EXTRA_PHONE_NUMBER, phoneNumber)
+        }
+        try {
+            ContextCompat.startForegroundService(context, intent)
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to schedule simulated call", e)
+        }
+    }
+
+    fun triggerSimulatedRinging(context: Context, name: String, number: String) {
+        appContext = context.applicationContext
         isSimulatedCall = true
-        _callerName.value = callerName
-        _phoneNumber.value = phoneNumber
+        _callerName.value = name
+        _phoneNumber.value = number
         _isSavedContact.value = false
         _isCallGuardArmed.value = true
         _callState.value = Call.STATE_RINGING
+        resetLiveRisk()
 
         try {
             val ringtoneUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)
@@ -93,13 +125,20 @@ object CallManager {
         } catch (e: Exception) {
             Log.w(TAG, "Failed to play demo ringtone", e)
         }
+    }
 
-        val intent = Intent(context, InCallActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK or
-                    Intent.FLAG_ACTIVITY_SINGLE_TOP or
-                    Intent.FLAG_ACTIVITY_CLEAR_TOP
-        }
-        context.startActivity(intent)
+    fun updateLiveRisk(probability: Float, level: RiskLevel, matchedKeywords: List<String>, transcript: String) {
+        liveRiskProbability.value = probability
+        liveRiskLevel.value = level
+        liveMatchedKeywords.value = matchedKeywords
+        liveTranscript.value = transcript
+    }
+
+    fun resetLiveRisk() {
+        liveRiskProbability.value = 0f
+        liveRiskLevel.value = RiskLevel.SAFE
+        liveMatchedKeywords.value = emptyList()
+        liveTranscript.value = ""
     }
 
     fun setService(service: InCallService?) {
@@ -123,16 +162,31 @@ object CallManager {
         _callerName.value = callerInfo.contactName ?: number.ifBlank { "Unknown Caller" }
         _isSavedContact.value = callerInfo.isSavedContact
 
-        // Unknown / unsaved callers automatically arm Call Guard by default
         _isCallGuardArmed.value = !callerInfo.isSavedContact
+        resetLiveRisk()
     }
 
     fun answerCall(armGuard: Boolean) {
         if (isSimulatedCall) {
             demoRingtone?.stop()
             demoRingtone = null
-            _isCallGuardArmed.value = armGuard || (!isSavedContact.value)
+            val armed = armGuard || (!isSavedContact.value)
+            _isCallGuardArmed.value = armed
             _callState.value = Call.STATE_ACTIVE
+
+            appContext?.let { ctx ->
+                val serviceIntent = Intent(ctx, SafePayOverlayService::class.java).apply {
+                    action = SafePayOverlayService.ACTION_START_OVERLAY
+                    putExtra(SafePayOverlayService.EXTRA_PHONE_NUMBER, phoneNumber.value)
+                    putExtra(SafePayOverlayService.EXTRA_CONTACT_NAME, callerName.value)
+                    putExtra(SafePayOverlayService.EXTRA_IS_SAVED_CONTACT, false)
+                }
+                try {
+                    ContextCompat.startForegroundService(ctx, serviceIntent)
+                } catch (e: Exception) {
+                    Log.e(TAG, "Failed to start overlay service for simulated call", e)
+                }
+            }
             return
         }
 
@@ -179,12 +233,24 @@ object CallManager {
     private fun stopSimulatedCall() {
         demoRingtone?.stop()
         demoRingtone = null
+
+        appContext?.let { ctx ->
+            val serviceIntent = Intent(ctx, SafePayOverlayService::class.java).apply {
+                action = SafePayOverlayService.ACTION_STOP_OVERLAY
+            }
+            try {
+                ctx.startService(serviceIntent)
+            } catch (e: Exception) {
+                Log.e(TAG, "Failed to stop overlay service", e)
+            }
+        }
+
         _callState.value = Call.STATE_DISCONNECTED
         isSimulatedCall = false
     }
 
     @Suppress("DEPRECATION")
-    @android.annotation.SuppressLint("MissingPermission")
+    @SuppressLint("MissingPermission")
     private fun silenceSystemRinger() {
         val service = inCallServiceRef?.get() ?: return
         try {
