@@ -1,5 +1,6 @@
 package com.example.safepaydemo.ui.vault
 
+import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -66,6 +67,8 @@ fun ScamVaultScreen(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val prefs = remember { context.getSharedPreferences("safepay_demo_prefs", Context.MODE_PRIVATE) }
+    val showLiveTranscriptDemo = remember { prefs.getBoolean("show_live_transcript_demo", false) }
 
     val scamLogs by remember {
         SafePayDatabase.getInstance(context).scamLogDao().getScamVaultLogs()
@@ -125,6 +128,7 @@ fun ScamVaultScreen(
                 items(scamLogs) { log ->
                     ScamLogCard(
                         log = log,
+                        showTranscript = showLiveTranscriptDemo,
                         onClick = { selectedLog = log },
                     )
                 }
@@ -141,6 +145,7 @@ fun ScamVaultScreen(
         ) {
             ScamDetailContent(
                 log = log,
+                showTranscript = showLiveTranscriptDemo,
                 onDelete = {
                     scope.launch {
                         SafePayDatabase.getInstance(context).scamLogDao().deleteLogById(log.id)
@@ -156,6 +161,7 @@ fun ScamVaultScreen(
 @Composable
 private fun ScamLogCard(
     log: ScamLogEntity,
+    showTranscript: Boolean,
     onClick: () -> Unit,
 ) {
     val formattedDate = remember(log.timestamp) {
@@ -220,7 +226,7 @@ private fun ScamLogCard(
                 }
             }
 
-            if (log.fullTranscript.isNotBlank()) {
+            if (showTranscript && log.fullTranscript.isNotBlank()) {
                 Spacer(modifier = Modifier.height(8.dp))
                 Text(
                     text = log.fullTranscript,
@@ -237,6 +243,7 @@ private fun ScamLogCard(
 @Composable
 private fun ScamDetailContent(
     log: ScamLogEntity,
+    showTranscript: Boolean,
     onDelete: () -> Unit,
 ) {
     val scrollState = rememberScrollState()
@@ -303,7 +310,11 @@ private fun ScamDetailContent(
             color = Color(0xFF0F172A),
         ) {
             Text(
-                text = highlightTranscriptKeywords(log.fullTranscript, keywords),
+                text = if (showTranscript) {
+                    highlightTranscriptKeywords(log.fullTranscript, keywords)
+                } else {
+                    buildAnnotatedString { append("Transcript hidden (Enable Demo mode in Settings to view)") }
+                },
                 style = MaterialTheme.typography.bodyMedium,
                 color = Color.White,
                 modifier = Modifier.padding(16.dp),

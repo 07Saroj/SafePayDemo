@@ -5,6 +5,9 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.app.usage.UsageEvents
+import android.app.usage.UsageStatsManager
+import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
@@ -52,6 +55,8 @@ class SafePayOverlayService : Service() {
     private var maxRiskLevel = RiskLevel.SAFE
     private val accumulatedMatchedKeywords = mutableSetOf<String>()
 
+    private var autoRecedeJob: Job? = null
+
     override fun onCreate() {
         super.onCreate()
         speakerphoneManager = SpeakerphoneManager(this)
@@ -75,10 +80,32 @@ class SafePayOverlayService : Service() {
                 onSpeechEvent(event)
             }
         }
+
+        // Lightweight watcher for payment apps or YouTube in foreground during risky calls
+        serviceScope.launch {
+            while (true) {
+                delay(1500)
+                if (maxRiskLevel == RiskLevel.WARNING || maxRiskLevel == RiskLevel.ALERT) {
+                    val isPaymentAppInForeground = checkForegroundPaymentApp()
+                    withContext(Dispatchers.Main) {
+                        overlay?.setForegroundPaymentApp(isPaymentAppInForeground)
+                        if (isPaymentAppInForeground) {
+                            scheduleAutoRecedeTimer()
+                        }
+                    }
+                }
+            }
+        }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
+            ACTION_RESTORE_BANNER -> {
+                overlay?.setBannerMinimized(false)
+                scheduleAutoRecedeTimer()
+                updateNotificationContent(currentPhoneNumber, currentContactName, currentIsSavedContact)
+            }
+
             ACTION_SCHEDULE_SIMULATED_CALL -> {
                 val delaySec = intent.getIntExtra(EXTRA_DELAY_SECONDS, 5)
                 val callerName = intent.getStringExtra(EXTRA_CALLER_NAME) ?: "Unknown Caller"
@@ -126,6 +153,9 @@ class SafePayOverlayService : Service() {
                 val isSavedContact = intent.getBooleanExtra(EXTRA_IS_SAVED_CONTACT, false)
                 val contactName = intent.getStringExtra(EXTRA_CONTACT_NAME) ?: ""
 
+                val prefs = getSharedPreferences("safepay_demo_prefs", MODE_PRIVATE)
+                val showDemoTranscript = prefs.getBoolean("show_live_transcript_demo", false)
+
                 currentPhoneNumber = phoneNumber
                 currentContactName = contactName
                 currentIsSavedContact = isSavedContact
@@ -159,9 +189,17 @@ class SafePayOverlayService : Service() {
                         overlay = FloatingAlertOverlay(
                             context = this,
                             speakerphoneManager = speakerphoneManager,
-                            onDismissRequest = ::stopOverlayService,
+                            onMinimizeBannerRequest = {
+                                minimizeBannerToNotificationTray()
+                            },
+                            onEndCallRequest = {
+                                autoRecedeJob?.cancel()
+                                CallManager.hangUp()
+                                stopOverlayService()
+                            },
                         )
                     }
+                    overlay?.setShowTranscript(showDemoTranscript)
                     overlay?.show(
                         phoneNumber = phoneNumber,
                         isSavedContact = isSavedContact,
@@ -180,6 +218,46 @@ class SafePayOverlayService : Service() {
         }
         return START_NOT_STICKY
     }
+
+    private fun scheduleAutoRecedeTimer() {
+        autoRecedeJob?.cancel()
+        autoRecedeJob = serviceScope.launch {
+            delay(6000L)
+            minimizeBannerToNotificationTray()
+        }
+    }
+
+    private fun minimizeBannerToNotificationTray() {
+        autoRecedeJob?.cancel()
+        overlay?.setBannerMinimized(true)
+        updateNotificationContent(currentPhoneNumber, "Risk Alert Minimized • Tap to view alert", currentIsSavedContact)
+    }
+
+    @Suppress("DEPRECATION")
+    @android.annotation.SuppressLint("MissingPermission")
+    private fun checkForegroundPaymentApp(): Boolean = runCatching {
+        val usm = getSystemService(USAGE_STATS_SERVICE) as? UsageStatsManager ?: return false
+        val time = System.currentTimeMillis()
+        val events = usm.queryEvents(time - 120_000L, time) ?: return false
+        val event = UsageEvents.Event()
+        var latestPackage = ""
+
+        while (events.hasNextEvent()) {
+            events.getNextEvent(event)
+            if (event.eventType == UsageEvents.Event.ACTIVITY_RESUMED ||
+                event.eventType == UsageEvents.Event.MOVE_TO_FOREGROUND) {
+                val pkg = event.packageName ?: ""
+                if (pkg.isNotBlank() && pkg != packageName) {
+                    latestPackage = pkg
+                }
+            }
+        }
+        val isPaymentApp = latestPackage in PAYMENT_AND_TEST_PACKAGES
+        if (isPaymentApp) {
+            Log.i(TAG, "UsageEvents detected payment/test app in foreground: $latestPackage")
+        }
+        isPaymentApp
+    }.getOrDefault(false)
 
     private fun postHeadsUpSimulatedCallNotification(callerName: String, phoneNumber: String) {
         createSimulatedCallNotificationChannel()
@@ -226,14 +304,14 @@ class SafePayOverlayService : Service() {
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .build()
 
-        val nm = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
+        val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         nm.notify(SIMULATED_NOTIFICATION_ID, notification)
 
         runCatching { startActivity(inCallIntent) }
     }
 
     private fun cancelSimulatedCallNotification() {
-        val nm = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
+        val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         nm.cancel(SIMULATED_NOTIFICATION_ID)
     }
 
@@ -248,7 +326,7 @@ class SafePayOverlayService : Service() {
             setSound(null, null)
             enableVibration(false)
         }
-        val nm = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
+        val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         nm.createNotificationChannel(channel)
     }
 
@@ -297,6 +375,7 @@ class SafePayOverlayService : Service() {
             val fusedProbability = maxOf(modelProbability, keywordResult.hotlistRiskScore)
             val level = RiskLevel.fromProbability(fusedProbability)
 
+            val previousLevel = maxRiskLevel
             if (fusedProbability > maxRiskProbability) {
                 maxRiskProbability = fusedProbability
                 maxRiskLevel = level
@@ -315,11 +394,15 @@ class SafePayOverlayService : Service() {
                     matchedKeywords = keywordResult.matchedKeywords.toList(),
                     transcript = text,
                 )
+                if ((level == RiskLevel.WARNING || level == RiskLevel.ALERT) && (previousLevel == RiskLevel.SAFE)) {
+                    scheduleAutoRecedeTimer()
+                }
             }
         }
     }
 
     private fun stopOverlayService() {
+        autoRecedeJob?.cancel()
         cancelSimulatedCallNotification()
         saveCallLogToDatabase()
         speechManager?.stop(flush = false)
@@ -332,7 +415,8 @@ class SafePayOverlayService : Service() {
 
     private fun saveCallLogToDatabase() {
         val fullTranscript = (segments + currentPartial).filter { it.isNotBlank() }.joinToString(" ")
-        if ((fullTranscript.isBlank()) && (maxRiskProbability == 0f)) return
+        // Save call log for both WARNING and ALERT levels (or if transcript is recorded)
+        if (fullTranscript.isBlank() && maxRiskLevel == RiskLevel.SAFE) return
 
         val log = ScamLogEntity(
             phoneNumber = currentPhoneNumber,
@@ -348,7 +432,7 @@ class SafePayOverlayService : Service() {
         CoroutineScope(Dispatchers.IO).launch {
             try {
                 SafePayDatabase.getInstance(applicationContext).scamLogDao().insertScamLog(log)
-                Log.i(TAG, "Persisted call scam log to database")
+                Log.i(TAG, "Persisted call scam log to database: level=${log.maxRiskLevel}")
             } catch (e: Exception) {
                 Log.e(TAG, "Failed to persist call scam log", e)
             }
@@ -358,6 +442,7 @@ class SafePayOverlayService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onDestroy() {
+        autoRecedeJob?.cancel()
         cancelSimulatedCallNotification()
         serviceJob.cancel()
         speechManager?.release()
@@ -380,6 +465,12 @@ class SafePayOverlayService : Service() {
         notificationManager.createNotificationChannel(channel)
     }
 
+    private fun updateNotificationContent(number: String, title: String, isSaved: Boolean) {
+        val notification = buildNotification(number, title, isSaved)
+        val nm = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
+        nm.notify(NOTIFICATION_ID, notification)
+    }
+
     private fun buildNotification(
         phoneNumber: String?,
         contactName: String?,
@@ -392,10 +483,17 @@ class SafePayOverlayService : Service() {
         }
         val subText = if (isSavedContact) "Saved Contact" else "Unknown Caller - Auto Speaker active"
 
+        val restoreIntent = Intent(this, SafePayOverlayService::class.java).apply {
+            action = ACTION_RESTORE_BANNER
+        }
+        val pendingFlags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        val restorePendingIntent = PendingIntent.getService(this, 1005, restoreIntent, pendingFlags)
+
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setContentTitle(getString(R.string.notification_title))
             .setContentText("$callerDisplayText • $subText")
             .setSmallIcon(R.mipmap.ic_launcher)
+            .setContentIntent(restorePendingIntent)
             .setOngoing(true)
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .build()
@@ -408,6 +506,7 @@ class SafePayOverlayService : Service() {
         const val ACTION_SCHEDULE_SIMULATED_CALL = "com.example.safepaydemo.action.SCHEDULE_SIMULATED_CALL"
         const val ACTION_ANSWER_SIMULATED_CALL = "com.example.safepaydemo.action.ANSWER_SIMULATED_CALL"
         const val ACTION_REJECT_SIMULATED_CALL = "com.example.safepaydemo.action.REJECT_SIMULATED_CALL"
+        const val ACTION_RESTORE_BANNER = "com.example.safepaydemo.action.RESTORE_BANNER"
 
         const val EXTRA_PHONE_NUMBER = "extra_phone_number"
         const val EXTRA_IS_SAVED_CONTACT = "extra_is_saved_contact"
@@ -421,5 +520,14 @@ class SafePayOverlayService : Service() {
         private const val SIMULATED_NOTIFICATION_ID = 2002
         private const val MAX_CONTEXT_WORDS = 80
         private val WHITESPACE = Regex("\\s+")
+
+        private val PAYMENT_AND_TEST_PACKAGES = setOf(
+            "com.google.android.apps.nbu.paisa.user", // Google Pay
+            "com.phonepe.app",                       // PhonePe
+            "net.one97.paytm",                        // Paytm
+            "in.org.npci.upiapp",                     // BHIM UPI
+            "com.whatsapp",                           // WhatsApp Pay
+            "com.google.android.youtube",             // YouTube (demo testing)
+        )
     }
 }

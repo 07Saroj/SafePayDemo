@@ -1,12 +1,14 @@
 package com.example.safepaydemo.ui.protection
 
 import android.Manifest
+import android.app.AppOpsManager
 import android.app.role.RoleManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import android.os.Process
 import android.provider.Settings
 import android.telecom.TelecomManager
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -30,10 +32,8 @@ import androidx.compose.material.icons.automirrored.filled.PhoneCallback
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.PhoneInTalk
-import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Warning
-import com.example.safepaydemo.telecom.CallManager
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -55,14 +55,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.example.safepaydemo.service.SafePayOverlayService
+import com.example.safepaydemo.telecom.CallManager
 
 @Composable
 fun ProtectionScreen(
@@ -90,6 +91,7 @@ fun ProtectionScreen(
     var contactsGranted by remember {
         mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED)
     }
+    var usageGranted by remember { mutableStateOf(isUsageAccessGranted(context)) }
     var notifGranted by remember {
         mutableStateOf(
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -111,6 +113,7 @@ fun ProtectionScreen(
                 micGranted = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
                 phoneStateGranted = ContextCompat.checkSelfPermission(context, Manifest.permission.READ_PHONE_STATE) == PackageManager.PERMISSION_GRANTED
                 contactsGranted = ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED
+                usageGranted = isUsageAccessGranted(context)
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                     notifGranted = ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
                 }
@@ -303,7 +306,7 @@ fun ProtectionScreen(
                         color = Color.White,
                     )
                     Text(
-                        text = "Displays live speech text under HUD banner in calls",
+                        text = "Controls transcript visibility in Call HUD, Heads-Up Banner & Scam Vault",
                         style = MaterialTheme.typography.bodySmall,
                         color = Color.Gray,
                     )
@@ -384,7 +387,22 @@ fun ProtectionScreen(
             },
         )
 
-        // 5. Notifications
+        // 5. Payment App Detection (Usage Access)
+        PermissionCard(
+            title = "Payment App Detection (Usage Access)",
+            subtitle = "Required to surface risk warnings when opening GPay, PhonePe, Paytm or YouTube",
+            isGranted = usageGranted,
+            onGrantClick = {
+                val intent = Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)
+                try {
+                    context.startActivity(intent)
+                } catch (e: Exception) {
+                    e.printStackTrace()
+                }
+            },
+        )
+
+        // 6. Notifications
         PermissionCard(
             title = "Call Guard Notifications",
             subtitle = "Displays active foreground call protection status notification",
@@ -430,24 +448,6 @@ fun ProtectionScreen(
             Icon(imageVector = Icons.AutoMirrored.Filled.PhoneCallback, contentDescription = null, tint = Color.White)
             Spacer(modifier = Modifier.width(8.dp))
             Text("Simulate Incoming Scam Call", fontWeight = FontWeight.Bold, color = Color.White)
-        }
-
-        Spacer(modifier = Modifier.height(12.dp))
-
-        // Test Overlay Preview
-        Button(
-            onClick = {
-                startOverlayService(context, "+1 800 555 0199", "Bank Fraud Dept", false)
-            },
-            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2563EB)),
-            shape = RoundedCornerShape(12.dp),
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(50.dp),
-        ) {
-            Icon(imageVector = Icons.Default.PlayArrow, contentDescription = null, tint = Color.White)
-            Spacer(modifier = Modifier.width(8.dp))
-            Text("Test Overlay Preview", fontWeight = FontWeight.Bold, color = Color.White)
         }
 
         Spacer(modifier = Modifier.height(12.dp))
@@ -547,6 +547,13 @@ private fun PermissionCard(
         }
     }
 }
+
+@Suppress("DEPRECATION")
+private fun isUsageAccessGranted(context: Context): Boolean = runCatching {
+    val appOps = context.getSystemService(Context.APP_OPS_SERVICE) as? AppOpsManager ?: return false
+    val mode = appOps.checkOpNoThrow(AppOpsManager.OPSTR_GET_USAGE_STATS, Process.myUid(), context.packageName)
+    mode == AppOpsManager.MODE_ALLOWED
+}.getOrDefault(false)
 
 private fun startOverlayService(
     context: Context,
