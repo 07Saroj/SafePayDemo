@@ -3,6 +3,7 @@ package com.example.safepaydemo.telecom
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
+import android.content.Context
 import android.content.Intent
 import android.telecom.Call
 import android.telecom.CallAudioState
@@ -25,14 +26,6 @@ class SafePayInCallService : InCallService() {
         if (call.state == Call.STATE_RINGING) {
             postIncomingCallNotification(call)
         }
-
-        call.registerCallback(object : Call.Callback() {
-            override fun onStateChanged(call: Call, state: Int) {
-                if (state != Call.STATE_RINGING) {
-                    cancelIncomingCallNotification()
-                }
-            }
-        })
 
         val intent = Intent(this, InCallActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or
@@ -66,6 +59,10 @@ class SafePayInCallService : InCallService() {
         super.onDestroy()
     }
 
+    fun cancelIncomingCallNotification() {
+        cancelNotification(this)
+    }
+
     private fun postIncomingCallNotification(call: Call) {
         val number = call.details?.handle?.schemeSpecificPart ?: ""
         val callerInfo = ContactHelper.getCallerInfo(this, number)
@@ -96,11 +93,6 @@ class SafePayInCallService : InCallService() {
         nm.notify(NOTIFICATION_ID, notification)
     }
 
-    private fun cancelIncomingCallNotification() {
-        val nm = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
-        nm.cancel(NOTIFICATION_ID)
-    }
-
     private fun createNotificationChannel() {
         val channel = NotificationChannel(
             CHANNEL_ID,
@@ -109,6 +101,7 @@ class SafePayInCallService : InCallService() {
         ).apply {
             description = "Channel for SafePay full-screen incoming call alerts"
             setSound(null, null)
+            enableVibration(false)
         }
         val nm = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
         nm.createNotificationChannel(channel)
@@ -116,7 +109,12 @@ class SafePayInCallService : InCallService() {
 
     companion object {
         private const val TAG = "SafePayInCallService"
-        private const val CHANNEL_ID = "safepay_incoming_calls"
+        private const val CHANNEL_ID = "safepay_incoming_calls_silent_v2"
         private const val NOTIFICATION_ID = 2002
+
+        fun cancelNotification(context: Context) {
+            val nm = context.getSystemService(NOTIFICATION_SERVICE) as? NotificationManager
+            nm?.cancel(NOTIFICATION_ID)
+        }
     }
 }

@@ -2,11 +2,13 @@ package com.example.safepaydemo.telecom
 
 import android.content.Context
 import android.content.Intent
+import android.media.AudioManager
 import android.media.Ringtone
 import android.media.RingtoneManager
 import android.telecom.Call
 import android.telecom.CallAudioState
 import android.telecom.InCallService
+import android.telecom.TelecomManager
 import android.telecom.VideoProfile
 import android.util.Log
 import com.example.safepaydemo.helper.ContactHelper
@@ -54,8 +56,20 @@ object CallManager {
         override fun onStateChanged(call: Call, state: Int) {
             Log.d(TAG, "Call state changed: $state")
             _callState.value = state
-            if (state == Call.STATE_DISCONNECTED) {
-                clearCall()
+            when (state) {
+                Call.STATE_ACTIVE -> {
+                    silenceSystemRinger()
+                    inCallServiceRef?.get()?.let { service ->
+                        SafePayInCallService.cancelNotification(service)
+                    }
+                    if (_isCallGuardArmed.value) {
+                        setSpeakerphone(true)
+                    }
+                }
+                Call.STATE_DISCONNECTED -> {
+                    silenceSystemRinger()
+                    clearCall()
+                }
             }
         }
     }
@@ -124,11 +138,9 @@ object CallManager {
 
         val call = activeCall ?: return
         _isCallGuardArmed.value = armGuard || (!isSavedContact.value)
+        silenceSystemRinger()
         try {
             call.answer(VideoProfile.STATE_AUDIO_ONLY)
-            if (_isCallGuardArmed.value) {
-                setSpeakerphone(true)
-            }
         } catch (e: Exception) {
             Log.e(TAG, "Error answering call", e)
         }
@@ -141,6 +153,7 @@ object CallManager {
         }
 
         val call = activeCall ?: return
+        silenceSystemRinger()
         try {
             call.reject(false, null)
         } catch (e: Exception) {
@@ -155,6 +168,7 @@ object CallManager {
         }
 
         val call = activeCall ?: return
+        silenceSystemRinger()
         try {
             call.disconnect()
         } catch (e: Exception) {
@@ -167,6 +181,26 @@ object CallManager {
         demoRingtone = null
         _callState.value = Call.STATE_DISCONNECTED
         isSimulatedCall = false
+    }
+
+    @Suppress("DEPRECATION")
+    @android.annotation.SuppressLint("MissingPermission")
+    private fun silenceSystemRinger() {
+        val service = inCallServiceRef?.get() ?: return
+        try {
+            val telecomManager = service.getSystemService(Context.TELECOM_SERVICE) as? TelecomManager
+            telecomManager?.silenceRinger()
+        } catch (e: Exception) {
+            Log.w(TAG, "silenceRinger fallback", e)
+        }
+        try {
+            val audioManager = service.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+            if (audioManager?.mode == AudioManager.MODE_RINGTONE) {
+                audioManager.mode = AudioManager.MODE_IN_COMMUNICATION
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "AudioManager mode reset failed", e)
+        }
     }
 
     fun toggleMute() {
