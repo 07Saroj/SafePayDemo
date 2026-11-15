@@ -1,12 +1,16 @@
 package com.example.safepaydemo.telecom
 
 import android.content.Context
+import android.content.Intent
+import android.media.Ringtone
+import android.media.RingtoneManager
 import android.telecom.Call
 import android.telecom.CallAudioState
 import android.telecom.InCallService
 import android.telecom.VideoProfile
 import android.util.Log
 import com.example.safepaydemo.helper.ContactHelper
+import com.example.safepaydemo.ui.incall.InCallActivity
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -21,6 +25,9 @@ object CallManager {
         private set
 
     private var inCallServiceRef: WeakReference<InCallService>? = null
+
+    private var isSimulatedCall = false
+    private var demoRingtone: Ringtone? = null
 
     private val _callState = MutableStateFlow(Call.STATE_DISCONNECTED)
     val callState: StateFlow<Int> = _callState.asStateFlow()
@@ -53,6 +60,34 @@ object CallManager {
         }
     }
 
+    fun startSimulatedIncomingCall(
+        context: Context,
+        callerName: String = "Unknown Caller",
+        phoneNumber: String = "+91 80562 14389",
+    ) {
+        isSimulatedCall = true
+        _callerName.value = callerName
+        _phoneNumber.value = phoneNumber
+        _isSavedContact.value = false
+        _isCallGuardArmed.value = true
+        _callState.value = Call.STATE_RINGING
+
+        try {
+            val ringtoneUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)
+            demoRingtone = RingtoneManager.getRingtone(context.applicationContext, ringtoneUri)
+            demoRingtone?.play()
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed to play demo ringtone", e)
+        }
+
+        val intent = Intent(context, InCallActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or
+                    Intent.FLAG_ACTIVITY_SINGLE_TOP or
+                    Intent.FLAG_ACTIVITY_CLEAR_TOP
+        }
+        context.startActivity(intent)
+    }
+
     fun setService(service: InCallService?) {
         inCallServiceRef = service?.let { WeakReference(it) }
     }
@@ -79,6 +114,14 @@ object CallManager {
     }
 
     fun answerCall(armGuard: Boolean) {
+        if (isSimulatedCall) {
+            demoRingtone?.stop()
+            demoRingtone = null
+            _isCallGuardArmed.value = armGuard || (!isSavedContact.value)
+            _callState.value = Call.STATE_ACTIVE
+            return
+        }
+
         val call = activeCall ?: return
         _isCallGuardArmed.value = armGuard || (!isSavedContact.value)
         try {
@@ -92,6 +135,11 @@ object CallManager {
     }
 
     fun rejectCall() {
+        if (isSimulatedCall) {
+            stopSimulatedCall()
+            return
+        }
+
         val call = activeCall ?: return
         try {
             call.reject(false, null)
@@ -101,12 +149,24 @@ object CallManager {
     }
 
     fun hangUp() {
+        if (isSimulatedCall) {
+            stopSimulatedCall()
+            return
+        }
+
         val call = activeCall ?: return
         try {
             call.disconnect()
         } catch (e: Exception) {
             Log.e(TAG, "Error disconnecting call", e)
         }
+    }
+
+    private fun stopSimulatedCall() {
+        demoRingtone?.stop()
+        demoRingtone = null
+        _callState.value = Call.STATE_DISCONNECTED
+        isSimulatedCall = false
     }
 
     fun toggleMute() {

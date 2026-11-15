@@ -1,5 +1,5 @@
 package com.example.safepaydemo.ui.incall
-
+import android.content.Intent
 import android.os.Build
 import android.os.Bundle
 import android.os.VibrationEffect
@@ -34,10 +34,10 @@ class InCallActivity : ComponentActivity() {
             @Suppress("DEPRECATION")
             window.addFlags(
                 WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or
-                        WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON or
-                        WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON,
+                        WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON,
             )
         }
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
 
         val prefs = getSharedPreferences("safepay_demo_prefs", MODE_PRIVATE)
         val showDemoTranscript = prefs.getBoolean("show_live_transcript_demo", false)
@@ -52,7 +52,7 @@ class InCallActivity : ComponentActivity() {
                 }
 
                 LaunchedEffect(state.riskLevel) {
-                    if (state.riskLevel == RiskLevel.ALERT && lastVibratedLevel != RiskLevel.ALERT) {
+                    if ((state.riskLevel == RiskLevel.ALERT) && (lastVibratedLevel != RiskLevel.ALERT)) {
                         lastVibratedLevel = RiskLevel.ALERT
                         vibrateAlert()
                     }
@@ -97,6 +97,11 @@ class InCallActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
     }
 
     @Suppress("DEPRECATION")

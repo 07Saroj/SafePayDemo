@@ -12,6 +12,7 @@
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.CALL_PHONE" />
+    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
     <!-- One vibration pulse when the risk first crosses into Red Alert -->
     <uses-permission android:name="android.permission.VIBRATE" />
 
@@ -61,8 +62,10 @@
         <activity
             android:name=".ui.incall.InCallActivity"
             android:exported="true"
-            android:showOnLockScreen="true"
+            android:showWhenLocked="true"
             android:turnScreenOn="true"
+            android:launchMode="singleInstance"
+            android:excludeFromRecents="true"
             android:theme="@style/Theme.SafePayDemo" />
 
         <receiver
@@ -86,9 +89,8 @@
             <intent-filter>
                 <action android:name="android.telecom.InCallService" />
             </intent-filter>
-            <!-- For granting the app as default dialer -->
+            <!-- Enables InCallService UI for default dialer mode -->
             <meta-data android:name="android.telecom.IN_CALL_SERVICE_UI" android:value="true" />
-            <meta-data android:name="android.telecom.IN_CALL_SERVICE_RINGING" android:value="true" />
         </service>
 
     </application>
