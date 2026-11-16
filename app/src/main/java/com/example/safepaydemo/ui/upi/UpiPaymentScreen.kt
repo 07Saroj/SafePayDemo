@@ -1,6 +1,8 @@
 package com.example.safepaydemo.ui.upi
 
+import android.telecom.Call
 import android.widget.Toast
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -8,6 +10,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -27,29 +30,37 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.AccountBalance
 import androidx.compose.material.icons.rounded.AccountBalanceWallet
+import androidx.compose.material.icons.rounded.CallEnd
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.CreditCard
 import androidx.compose.material.icons.rounded.ElectricBolt
+import androidx.compose.material.icons.rounded.GppBad
 import androidx.compose.material.icons.rounded.QrCodeScanner
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Smartphone
 import androidx.compose.material.icons.rounded.Tag
+import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.SuggestionChipDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -60,10 +71,18 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.safepaydemo.model.RiskLevel
+import com.example.safepaydemo.telecom.CallManager
 
 data class UpiRecentContact(
     val name: String,
@@ -80,9 +99,36 @@ fun UpiPaymentScreen(
     val cs = MaterialTheme.colorScheme
     val scrollState = rememberScrollState()
 
+    // Live CallManager state observation
+    val callState by CallManager.callState.collectAsStateWithLifecycle()
+    val liveRiskLevel by CallManager.liveRiskLevel.collectAsStateWithLifecycle()
+    val liveRiskProbability by CallManager.liveRiskProbability.collectAsStateWithLifecycle()
+    val liveMatchedKeywords by CallManager.liveMatchedKeywords.collectAsStateWithLifecycle()
+    val activeCallerName by CallManager.callerName.collectAsStateWithLifecycle()
+    val activePhoneNumber by CallManager.phoneNumber.collectAsStateWithLifecycle()
+    val isSavedContact by CallManager.isSavedContact.collectAsStateWithLifecycle()
+
+    val isCallActive = callState == Call.STATE_ACTIVE ||
+            callState == Call.STATE_DIALING ||
+            callState == Call.STATE_RINGING
+
+    val shouldInterceptPayment = isCallActive && (
+            liveRiskLevel == RiskLevel.WARNING ||
+                    liveRiskLevel == RiskLevel.ALERT ||
+                    !isSavedContact
+            )
+
     var searchQuery by remember { mutableStateOf("") }
     var selectedContact by remember { mutableStateOf<UpiRecentContact?>(null) }
     var showPaymentSheet by remember { mutableStateOf(false) }
+    var pendingBlockedAmount by remember { mutableStateOf<String?>(null) }
+
+    // Reset any pending call-risk dialog immediately when the call ends
+    LaunchedEffect(isCallActive) {
+        if (!isCallActive) {
+            pendingBlockedAmount = null
+        }
+    }
 
     val recentContacts = remember {
         listOf(
@@ -94,7 +140,34 @@ fun UpiPaymentScreen(
         )
     }
 
+    val filteredContacts = remember(searchQuery, recentContacts) {
+        if (searchQuery.isBlank()) {
+            recentContacts
+        } else {
+            recentContacts.filter {
+                it.name.contains(searchQuery, ignoreCase = true) ||
+                        it.upiId.contains(searchQuery, ignoreCase = true)
+            }
+        }
+    }
+
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+
+    fun openPaymentFor(recipient: UpiRecentContact) {
+        selectedContact = recipient
+        showPaymentSheet = true
+    }
+
+    fun executeSimulatedPayment(amount: String) {
+        val cleanAmount = amount.ifBlank { "0" }
+        showPaymentSheet = false
+        pendingBlockedAmount = null
+        Toast.makeText(
+            context,
+            "Simulated payment of ₹$cleanAmount to ${selectedContact?.name ?: "Recipient"} processed",
+            Toast.LENGTH_LONG,
+        ).show()
+    }
 
     Column(
         modifier = modifier
@@ -103,6 +176,16 @@ fun UpiPaymentScreen(
             .padding(16.dp)
             .verticalScroll(scrollState),
     ) {
+        // Active Call Status Strip — shown ONLY while a call is active
+        if (isCallActive) {
+            ActiveCallUpiStatusStrip(
+                riskLevel = liveRiskLevel,
+                riskProbability = liveRiskProbability,
+                callerName = activeCallerName.ifBlank { activePhoneNumber.ifBlank { "Unknown Caller" } },
+            )
+            Spacer(modifier = Modifier.height(12.dp))
+        }
+
         // Top search bar & My UPI ID pill
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -112,8 +195,20 @@ fun UpiPaymentScreen(
             OutlinedTextField(
                 value = searchQuery,
                 onValueChange = { searchQuery = it },
-                placeholder = { Text("Search name, number, or UPI ID", fontSize = 12.sp, color = cs.onSurfaceVariant) },
-                leadingIcon = { Icon(imageVector = Icons.Rounded.Search, contentDescription = null, tint = cs.onSurfaceVariant) },
+                placeholder = {
+                    Text(
+                        text = "Search name, number, or UPI ID",
+                        fontSize = 12.sp,
+                        color = cs.onSurfaceVariant,
+                    )
+                },
+                leadingIcon = {
+                    Icon(
+                        imageVector = Icons.Rounded.Search,
+                        contentDescription = null,
+                        tint = cs.onSurfaceVariant,
+                    )
+                },
                 shape = RoundedCornerShape(24.dp),
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedContainerColor = cs.surfaceContainer,
@@ -132,6 +227,7 @@ fun UpiPaymentScreen(
             Surface(
                 shape = RoundedCornerShape(50),
                 color = cs.surfaceContainer,
+                border = BorderStroke(1.dp, cs.outlineVariant),
             ) {
                 Text(
                     text = "safepay.user@okicici",
@@ -150,11 +246,13 @@ fun UpiPaymentScreen(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(20.dp),
             colors = CardDefaults.cardColors(containerColor = cs.surfaceContainer),
+            border = BorderStroke(1.dp, cs.outlineVariant),
         ) {
             Column(modifier = Modifier.padding(16.dp)) {
                 Text(
                     text = "Money Transfers",
                     style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
                     color = cs.onSurface,
                 )
                 Spacer(modifier = Modifier.height(16.dp))
@@ -167,8 +265,9 @@ fun UpiPaymentScreen(
                         icon = Icons.Rounded.QrCodeScanner,
                         color = cs.primary,
                         onClick = {
-                            selectedContact = UpiRecentContact("Merchant QR Pay", "qr.merchant@okicici", Color(0xFF5BB974))
-                            showPaymentSheet = true
+                            openPaymentFor(
+                                UpiRecentContact("Merchant QR Pay", "qr.merchant@okicici", Color(0xFF5BB974)),
+                            )
                         },
                     )
                     UpiHeroButton(
@@ -176,21 +275,28 @@ fun UpiPaymentScreen(
                         icon = Icons.AutoMirrored.Rounded.Send,
                         color = Color(0xFF3B82F6),
                         onClick = {
-                            selectedContact = UpiRecentContact("Enter Recipient", "7968495948@ybl", Color(0xFF3B82F6))
-                            showPaymentSheet = true
+                            openPaymentFor(
+                                UpiRecentContact("Recipient Transfer", "7968495948@ybl", Color(0xFF3B82F6)),
+                            )
                         },
                     )
                     UpiHeroButton(
                         label = "Bank & Self A/C",
                         icon = Icons.Rounded.AccountBalance,
                         color = Color(0xFF8B5CF6),
-                        onClick = {},
+                        onClick = {
+                            openPaymentFor(
+                                UpiRecentContact("Self Bank Transfer", "self.sbi@oksbi", Color(0xFF8B5CF6)),
+                            )
+                        },
                     )
                     UpiHeroButton(
                         label = "Balance",
                         icon = Icons.Rounded.AccountBalanceWallet,
                         color = Color(0xFFF59E0B),
-                        onClick = {},
+                        onClick = {
+                            Toast.makeText(context, "Available Balance: ₹24,850.00", Toast.LENGTH_SHORT).show()
+                        },
                     )
                 }
             }
@@ -202,6 +308,7 @@ fun UpiPaymentScreen(
         Text(
             text = "RECENT PAYMENTS",
             style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.SemiBold,
             color = cs.primary,
         )
         Spacer(modifier = Modifier.height(10.dp))
@@ -210,12 +317,11 @@ fun UpiPaymentScreen(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            items(recentContacts) { contact ->
+            items(filteredContacts) { contact ->
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     modifier = Modifier.clickable {
-                        selectedContact = contact
-                        showPaymentSheet = true
+                        openPaymentFor(contact)
                     },
                 ) {
                     Box(
@@ -249,6 +355,7 @@ fun UpiPaymentScreen(
         Text(
             text = "RECHARGE & BILL PAYMENTS",
             style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.SemiBold,
             color = cs.primary,
         )
         Spacer(modifier = Modifier.height(10.dp))
@@ -257,14 +364,38 @@ fun UpiPaymentScreen(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceEvenly,
         ) {
-            BillServiceItem(label = "Mobile Recharge", icon = Icons.Rounded.Smartphone)
-            BillServiceItem(label = "Credit Card", icon = Icons.Rounded.CreditCard)
-            BillServiceItem(label = "Electricity", icon = Icons.Rounded.ElectricBolt)
-            BillServiceItem(label = "FASTag", icon = Icons.Rounded.Tag)
+            BillServiceItem(
+                label = "Mobile Recharge",
+                icon = Icons.Rounded.Smartphone,
+                onClick = {
+                    openPaymentFor(UpiRecentContact("Prepaid Recharge", "jio.prepaid@icici", Color(0xFF2563EB)))
+                },
+            )
+            BillServiceItem(
+                label = "Credit Card",
+                icon = Icons.Rounded.CreditCard,
+                onClick = {
+                    openPaymentFor(UpiRecentContact("Credit Card Bill", "cc.billpay@hdfcbank", Color(0xFF7C3AED)))
+                },
+            )
+            BillServiceItem(
+                label = "Electricity",
+                icon = Icons.Rounded.ElectricBolt,
+                onClick = {
+                    openPaymentFor(UpiRecentContact("Electricity Utility", "electricity.board@sbi", Color(0xFFD97706)))
+                },
+            )
+            BillServiceItem(
+                label = "FASTag",
+                icon = Icons.Rounded.Tag,
+                onClick = {
+                    openPaymentFor(UpiRecentContact("NHAI FASTag", "fastag.recharge@icici", Color(0xFF059669)))
+                },
+            )
         }
     }
 
-    // Payment sheet
+    // Payment bottom sheet
     if (showPaymentSheet && selectedContact != null) {
         ModalBottomSheet(
             onDismissRequest = { showPaymentSheet = false },
@@ -274,12 +405,335 @@ fun UpiPaymentScreen(
         ) {
             PaymentSheetContent(
                 contact = selectedContact!!,
+                isCallGuardRisky = shouldInterceptPayment,
                 onProceedToPay = { amount ->
-                    showPaymentSheet = false
-                    // TODO: Hook SafePay active-call fraud risk blocker here
-                    Toast.makeText(context, "Simulated payment of ₹$amount to ${selectedContact?.name} processed", Toast.LENGTH_LONG).show()
+                    if (shouldInterceptPayment) {
+                        pendingBlockedAmount = amount.ifBlank { "100" }
+                    } else {
+                        executeSimulatedPayment(amount)
+                    }
                 },
             )
+        }
+    }
+
+    // Centered Rectangular Alert Dialog when attempting payment during a risky/unknown active call
+    if (pendingBlockedAmount != null && selectedContact != null) {
+        PaymentFraudAlertDialog(
+            contact = selectedContact!!,
+            amount = pendingBlockedAmount!!,
+            riskLevel = liveRiskLevel,
+            riskProbability = liveRiskProbability,
+            callerName = activeCallerName.ifBlank { activePhoneNumber.ifBlank { "Unknown Caller" } },
+            phoneNumber = activePhoneNumber,
+            matchedKeywords = liveMatchedKeywords,
+            onEndCallAndCancel = {
+                CallManager.hangUp()
+                pendingBlockedAmount = null
+                showPaymentSheet = false
+                Toast.makeText(context, "Call ended and UPI payment cancelled", Toast.LENGTH_SHORT).show()
+            },
+            onCancelPayment = {
+                pendingBlockedAmount = null
+                showPaymentSheet = false
+            },
+            onPayAnyway = {
+                executeSimulatedPayment(pendingBlockedAmount!!)
+            },
+        )
+    }
+}
+
+@Composable
+private fun ActiveCallUpiStatusStrip(
+    riskLevel: RiskLevel,
+    riskProbability: Float,
+    callerName: String,
+) {
+    val cs = MaterialTheme.colorScheme
+    val percentage = (riskProbability * 100).toInt()
+    val accentColor = when (riskLevel) {
+        RiskLevel.ALERT -> Color(0xFFEF4444)
+        RiskLevel.WARNING -> Color(0xFFF59E0B)
+        RiskLevel.SAFE -> cs.primary
+    }
+    val statusTitle = when (riskLevel) {
+        RiskLevel.ALERT -> "High Scam Risk ($percentage%) · Payments Guarded"
+        RiskLevel.WARNING -> "Suspicious Call ($percentage%) · Verify Before Paying"
+        RiskLevel.SAFE -> "Call Guard Active · Connected with $callerName"
+    }
+
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(14.dp),
+        color = accentColor.copy(alpha = 0.14f),
+        border = BorderStroke(1.dp, accentColor.copy(alpha = 0.45f)),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                imageVector = if (riskLevel == RiskLevel.SAFE) Icons.Rounded.Shield else Icons.Rounded.Warning,
+                contentDescription = null,
+                tint = accentColor,
+                modifier = Modifier.size(18.dp),
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(
+                text = statusTitle,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Medium,
+                color = cs.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun PaymentFraudAlertDialog(
+    contact: UpiRecentContact,
+    amount: String,
+    riskLevel: RiskLevel,
+    riskProbability: Float,
+    callerName: String,
+    phoneNumber: String,
+    matchedKeywords: List<String>,
+    onEndCallAndCancel: () -> Unit,
+    onCancelPayment: () -> Unit,
+    onPayAnyway: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val isHighRisk = riskLevel == RiskLevel.ALERT
+    val accentColor = if (isHighRisk) Color(0xFFEF4444) else Color(0xFFF59E0B)
+    val percentage = (riskProbability * 100).toInt()
+
+    val headline = when (riskLevel) {
+        RiskLevel.ALERT -> "PAYMENT BLOCKED · SCAM RISK"
+        RiskLevel.WARNING -> "CAUTION · SUSPICIOUS CALL"
+        RiskLevel.SAFE -> "ACTIVE UNKNOWN CALL"
+    }
+
+    val advisoryText = when (riskLevel) {
+        RiskLevel.ALERT -> "SafePay detected strong scam indicators during your call with $callerName. Never transfer money or approve collect requests while on a suspicious call."
+        RiskLevel.WARNING -> "Potential social-engineering cues were detected during your call with $callerName. Verify the recipient independently before authorizing this transfer."
+        RiskLevel.SAFE -> "You are currently on a call with an unsaved caller ($callerName). Scammers often pressure victims to send UPI payments while staying on the line."
+    }
+
+    Dialog(
+        onDismissRequest = onCancelPayment,
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            dismissOnBackPress = true,
+            dismissOnClickOutside = false,
+        ),
+    ) {
+        Card(
+            modifier = Modifier
+                .fillMaxWidth(0.92f)
+                .padding(vertical = 16.dp),
+            shape = RoundedCornerShape(22.dp),
+            colors = CardDefaults.cardColors(containerColor = cs.surfaceContainer),
+            border = BorderStroke(1.5.dp, accentColor.copy(alpha = 0.7f)),
+            elevation = CardDefaults.cardElevation(defaultElevation = 16.dp),
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(20.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(44.dp)
+                            .clip(CircleShape)
+                            .background(accentColor.copy(alpha = 0.16f)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = if (isHighRisk) Icons.Rounded.GppBad else Icons.Rounded.Warning,
+                            contentDescription = null,
+                            tint = accentColor,
+                            modifier = Modifier.size(24.dp),
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.width(12.dp))
+
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = headline,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = accentColor,
+                            letterSpacing = 0.3.sp,
+                        )
+                        Text(
+                            text = if (percentage > 0) "Live Call Risk Score: $percentage%" else "Active Call Protection",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = cs.onSurfaceVariant,
+                            style = TextStyle(fontFeatureSettings = "tnum"),
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(14.dp))
+
+                Text(
+                    text = advisoryText,
+                    fontSize = 13.sp,
+                    lineHeight = 19.sp,
+                    color = cs.onSurface.copy(alpha = 0.92f),
+                )
+
+                if (matchedKeywords.isNotEmpty()) {
+                    Spacer(modifier = Modifier.height(12.dp))
+                    FlowRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        matchedKeywords.take(4).forEach { keyword ->
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = accentColor.copy(alpha = 0.15f),
+                                border = BorderStroke(1.dp, accentColor.copy(alpha = 0.35f)),
+                            ) {
+                                Text(
+                                    text = keyword,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = accentColor,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(14.dp))
+
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(14.dp),
+                    color = cs.background,
+                    border = BorderStroke(1.dp, cs.outlineVariant),
+                ) {
+                    Column(modifier = Modifier.padding(14.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "PAYING TO",
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = cs.onSurfaceVariant,
+                                )
+                                Text(
+                                    text = contact.name,
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = cs.onSurface,
+                                )
+                                Text(
+                                    text = contact.upiId,
+                                    fontSize = 11.sp,
+                                    color = cs.onSurfaceVariant,
+                                )
+                            }
+
+                            Text(
+                                text = "₹$amount",
+                                fontSize = 22.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = cs.onSurface,
+                                style = TextStyle(fontFeatureSettings = "tnum"),
+                            )
+                        }
+
+                        if (phoneNumber.isNotBlank()) {
+                            Spacer(modifier = Modifier.height(10.dp))
+                            HorizontalDivider(color = cs.outlineVariant)
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Text(
+                                text = "Active Caller: $callerName ($phoneNumber)",
+                                fontSize = 11.sp,
+                                color = cs.onSurfaceVariant,
+                                style = TextStyle(fontFeatureSettings = "tnum"),
+                            )
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(18.dp))
+
+                Button(
+                    onClick = onEndCallAndCancel,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = Color(0xFFDC2626),
+                        contentColor = Color.White,
+                    ),
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.CallEnd,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = "End Call & Cancel Payment",
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                OutlinedButton(
+                    onClick = onCancelPayment,
+                    border = BorderStroke(1.dp, cs.outline),
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(44.dp),
+                ) {
+                    Text(
+                        text = "Cancel Payment",
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = cs.onSurface,
+                    )
+                }
+
+                TextButton(
+                    onClick = onPayAnyway,
+                    contentPadding = PaddingValues(top = 6.dp, bottom = 0.dp),
+                ) {
+                    Text(
+                        text = "I trust this recipient · Pay ₹$amount anyway",
+                        fontSize = 11.sp,
+                        color = cs.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                    )
+                }
+            }
         }
     }
 }
@@ -299,20 +753,32 @@ private fun UpiHeroButton(
             modifier = Modifier
                 .size(52.dp)
                 .clip(CircleShape)
-                .background(color.copy(alpha = 0.2f)),
+                .background(color.copy(alpha = 0.18f)),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(imageVector = icon, contentDescription = label, tint = color, modifier = Modifier.size(26.dp))
+            Icon(imageVector = icon, contentDescription = label, tint = color, modifier = Modifier.size(25.dp))
         }
         Spacer(modifier = Modifier.height(6.dp))
-        Text(text = label, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Medium)
+        Text(
+            text = label,
+            fontSize = 11.sp,
+            color = MaterialTheme.colorScheme.onSurface,
+            fontWeight = FontWeight.Medium,
+        )
     }
 }
 
 @Composable
-private fun BillServiceItem(label: String, icon: ImageVector) {
+private fun BillServiceItem(
+    label: String,
+    icon: ImageVector,
+    onClick: () -> Unit,
+) {
     val cs = MaterialTheme.colorScheme
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = Modifier.clickable { onClick() },
+    ) {
         Surface(
             modifier = Modifier.size(48.dp),
             shape = CircleShape,
@@ -331,6 +797,7 @@ private fun BillServiceItem(label: String, icon: ImageVector) {
 @Composable
 private fun PaymentSheetContent(
     contact: UpiRecentContact,
+    isCallGuardRisky: Boolean,
     onProceedToPay: (String) -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
@@ -370,17 +837,22 @@ private fun PaymentSheetContent(
             value = amountText,
             onValueChange = { amountText = it.filter { char -> char.isDigit() } },
             prefix = { Text("₹ ", fontSize = 28.sp, fontWeight = FontWeight.SemiBold, color = cs.onSurface) },
+            textStyle = TextStyle(
+                fontSize = 28.sp,
+                fontWeight = FontWeight.SemiBold,
+                fontFeatureSettings = "tnum",
+            ),
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
             shape = RoundedCornerShape(16.dp),
             colors = OutlinedTextFieldDefaults.colors(
                 focusedContainerColor = cs.background,
                 unfocusedContainerColor = cs.background,
                 focusedBorderColor = cs.primary,
-                unfocusedBorderColor = Color.Transparent,
+                unfocusedBorderColor = cs.outlineVariant,
                 focusedTextColor = cs.onSurface,
                 unfocusedTextColor = cs.onSurface,
             ),
-            modifier = Modifier.fillMaxWidth(0.7f),
+            modifier = Modifier.fillMaxWidth(0.72f),
             singleLine = true,
         )
 
@@ -390,7 +862,14 @@ private fun PaymentSheetContent(
             quickAmounts.forEach { amt ->
                 SuggestionChip(
                     onClick = { amountText = amt },
-                    label = { Text("₹$amt", fontSize = 12.sp, color = cs.onSurface) },
+                    label = {
+                        Text(
+                            text = "₹$amt",
+                            fontSize = 12.sp,
+                            color = cs.onSurface,
+                            style = TextStyle(fontFeatureSettings = "tnum"),
+                        )
+                    },
                     colors = SuggestionChipDefaults.suggestionChipColors(containerColor = cs.surfaceVariant),
                 )
             }
@@ -399,20 +878,22 @@ private fun PaymentSheetContent(
         Spacer(modifier = Modifier.height(24.dp))
 
         Button(
-            onClick = {
-                // TODO: Hook SafePay active-call fraud risk blocker here
-                onProceedToPay(amountText)
-            },
+            onClick = { onProceedToPay(amountText) },
             colors = ButtonDefaults.buttonColors(
-                containerColor = cs.primary,
-                contentColor = cs.onPrimary,
+                containerColor = if (isCallGuardRisky) Color(0xFFF59E0B) else cs.primary,
+                contentColor = if (isCallGuardRisky) Color(0xFF1A1102) else cs.onPrimary,
             ),
             shape = RoundedCornerShape(12.dp),
             modifier = Modifier
                 .fillMaxWidth()
                 .height(52.dp),
         ) {
-            Text("Proceed To Pay ₹${amountText.ifBlank { "0" }}", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = cs.onPrimary)
+            Text(
+                text = "Proceed To Pay ₹${amountText.ifBlank { "0" }}",
+                fontSize = 16.sp,
+                fontWeight = FontWeight.SemiBold,
+                style = TextStyle(fontFeatureSettings = "tnum"),
+            )
         }
     }
 }

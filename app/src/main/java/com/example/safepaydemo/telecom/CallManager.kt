@@ -247,6 +247,7 @@ object CallManager {
 
         _callState.value = Call.STATE_DISCONNECTED
         isSimulatedCall = false
+        resetLiveRisk()
     }
 
     @Suppress("DEPRECATION")
@@ -325,5 +326,6 @@ object CallManager {
         activeCall = null
         inCallServiceRef = null
         _callState.value = Call.STATE_DISCONNECTED
+        resetLiveRisk()
     }
 }
