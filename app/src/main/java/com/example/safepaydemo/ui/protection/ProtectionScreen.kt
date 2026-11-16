@@ -13,6 +13,7 @@ import android.provider.Settings
 import android.telecom.TelecomManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -28,12 +29,12 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.PhoneCallback
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Mic
-import androidx.compose.material.icons.filled.PhoneInTalk
-import androidx.compose.material.icons.filled.Security
-import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material.icons.automirrored.rounded.PhoneCallback
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.PhoneInTalk
+import androidx.compose.material.icons.rounded.Security
+import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -54,14 +55,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import androidx.core.graphics.drawable.toBitmap
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.example.safepaydemo.helper.ProtectedAppsRepository
 import com.example.safepaydemo.service.SafePayOverlayService
 import com.example.safepaydemo.telecom.CallManager
 
@@ -74,6 +78,7 @@ fun ProtectionScreen(
     val lifecycleOwner = LocalLifecycleOwner.current
     val scrollState = rememberScrollState()
     val prefs = remember { context.getSharedPreferences("safepay_demo_prefs", Context.MODE_PRIVATE) }
+    val cs = MaterialTheme.colorScheme
 
     val telecomManager = remember { context.getSystemService(Context.TELECOM_SERVICE) as TelecomManager }
     var isDefaultDialer by remember { mutableStateOf(telecomManager.defaultDialerPackage == context.packageName) }
@@ -104,7 +109,6 @@ fun ProtectionScreen(
 
     var isCallGuardArmed by remember { mutableStateOf(overlayGranted && micGranted && phoneStateGranted) }
 
-    // Refresh state when returning to ON_RESUME
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
@@ -146,20 +150,19 @@ fun ProtectionScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(Color(0xFF0F172A))
+            .background(cs.background)
             .padding(16.dp)
             .verticalScroll(scrollState),
     ) {
         Text(
             text = "SafePay Settings",
             style = MaterialTheme.typography.headlineMedium,
-            fontWeight = FontWeight.Bold,
-            color = Color.White,
+            color = cs.onBackground,
         )
         Text(
             text = "Manage call protection, default dialer role, and demo controls.",
             style = MaterialTheme.typography.bodySmall,
-            color = Color.Gray,
+            color = cs.onSurfaceVariant,
         )
 
         Spacer(modifier = Modifier.height(16.dp))
@@ -168,7 +171,7 @@ fun ProtectionScreen(
         Card(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(16.dp),
-            colors = CardDefaults.cardColors(containerColor = Color(0xFF1E293B)),
+            colors = CardDefaults.cardColors(containerColor = cs.surfaceContainer),
         ) {
             Row(
                 modifier = Modifier
@@ -179,9 +182,9 @@ fun ProtectionScreen(
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
                     Icon(
-                        imageVector = Icons.Default.PhoneInTalk,
+                        imageVector = Icons.Rounded.PhoneInTalk,
                         contentDescription = null,
-                        tint = if (isDefaultDialer) Color(0xFF10B981) else Color(0xFF3B82F6),
+                        tint = if (isDefaultDialer) cs.primary else cs.secondary,
                         modifier = Modifier.size(28.dp),
                     )
                     Spacer(modifier = Modifier.width(12.dp))
@@ -189,13 +192,12 @@ fun ProtectionScreen(
                         Text(
                             text = "Set as Default Phone App",
                             style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = Color.White,
+                            color = cs.onSurface,
                         )
                         Text(
                             text = if (isDefaultDialer) "ACTIVE: Default Phone App" else "Enables in-call UI & incoming call screen",
                             style = MaterialTheme.typography.bodySmall,
-                            color = if (isDefaultDialer) Color(0xFF10B981) else Color.Gray,
+                            color = if (isDefaultDialer) cs.primary else cs.onSurfaceVariant,
                         )
                     }
                 }
@@ -218,10 +220,13 @@ fun ProtectionScreen(
                                 dialerRoleLauncher.launch(intent)
                             }
                         },
-                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2563EB)),
-                        shape = RoundedCornerShape(8.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = cs.primary,
+                            contentColor = cs.onPrimary,
+                        ),
+                        shape = RoundedCornerShape(50),
                     ) {
-                        Text("SET DEFAULT", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                        Text("SET DEFAULT", style = MaterialTheme.typography.labelMedium)
                     }
                 }
             }
@@ -233,7 +238,7 @@ fun ProtectionScreen(
         Card(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(16.dp),
-            colors = CardDefaults.cardColors(containerColor = Color(0xFF1E293B)),
+            colors = CardDefaults.cardColors(containerColor = cs.surfaceContainer),
         ) {
             Row(
                 modifier = Modifier
@@ -244,9 +249,9 @@ fun ProtectionScreen(
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
                     Icon(
-                        imageVector = Icons.Default.Security,
+                        imageVector = Icons.Rounded.Security,
                         contentDescription = null,
-                        tint = if (isCallGuardArmed) Color(0xFF10B981) else Color(0xFFEF4444),
+                        tint = if (isCallGuardArmed) cs.primary else cs.error,
                         modifier = Modifier.size(32.dp),
                     )
                     Spacer(modifier = Modifier.width(12.dp))
@@ -254,13 +259,12 @@ fun ProtectionScreen(
                         Text(
                             text = "Background Call Guard",
                             style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = Color.White,
+                            color = cs.onSurface,
                         )
                         Text(
                             text = if (isCallGuardArmed) "ACTIVE: Monitoring calls in background" else "ARM CALL GUARD",
                             style = MaterialTheme.typography.bodySmall,
-                            color = if (isCallGuardArmed) Color(0xFF10B981) else Color.Gray,
+                            color = if (isCallGuardArmed) cs.primary else cs.onSurfaceVariant,
                         )
                     }
                 }
@@ -276,8 +280,8 @@ fun ProtectionScreen(
                         }
                     },
                     colors = SwitchDefaults.colors(
-                        checkedThumbColor = Color.White,
-                        checkedTrackColor = Color(0xFF10B981),
+                        checkedThumbColor = cs.surface,
+                        checkedTrackColor = cs.primary,
                     ),
                 )
             }
@@ -289,7 +293,7 @@ fun ProtectionScreen(
         Card(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(16.dp),
-            colors = CardDefaults.cardColors(containerColor = Color(0xFF1E293B)),
+            colors = CardDefaults.cardColors(containerColor = cs.surfaceContainer),
         ) {
             Row(
                 modifier = Modifier
@@ -302,13 +306,12 @@ fun ProtectionScreen(
                     Text(
                         text = "Show Live Transcription During Calls (Demo)",
                         style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = Color.White,
+                        color = cs.onSurface,
                     )
                     Text(
                         text = "Controls transcript visibility in Call HUD, Heads-Up Banner & Scam Vault",
                         style = MaterialTheme.typography.bodySmall,
-                        color = Color.Gray,
+                        color = cs.onSurfaceVariant,
                     )
                 }
 
@@ -319,8 +322,8 @@ fun ProtectionScreen(
                         prefs.edit().putBoolean("show_live_transcript_demo", checked).apply()
                     },
                     colors = SwitchDefaults.colors(
-                        checkedThumbColor = Color.White,
-                        checkedTrackColor = Color(0xFF10B981),
+                        checkedThumbColor = cs.surface,
+                        checkedTrackColor = cs.primary,
                     ),
                 )
             }
@@ -331,8 +334,7 @@ fun ProtectionScreen(
         Text(
             text = "SYSTEM PERMISSIONS CHECKLIST",
             style = MaterialTheme.typography.labelSmall,
-            fontWeight = FontWeight.Bold,
-            color = Color(0xFF10B981),
+            color = cs.primary,
         )
 
         Spacer(modifier = Modifier.height(8.dp))
@@ -417,10 +419,21 @@ fun ProtectionScreen(
         Spacer(modifier = Modifier.height(24.dp))
 
         Text(
+            text = "PROTECTED UPI & PAYMENT APPS",
+            style = MaterialTheme.typography.labelSmall,
+            color = cs.primary,
+        )
+
+        Spacer(modifier = Modifier.height(8.dp))
+
+        ProtectedAppsSection(context = context)
+
+        Spacer(modifier = Modifier.height(24.dp))
+
+        Text(
             text = "DEMO & TESTING SHORTCUTS",
             style = MaterialTheme.typography.labelSmall,
-            fontWeight = FontWeight.Bold,
-            color = Color(0xFF10B981),
+            color = cs.primary,
         )
 
         Spacer(modifier = Modifier.height(8.dp))
@@ -439,15 +452,18 @@ fun ProtectionScreen(
                     permissionLauncher.launch(arrayOf(Manifest.permission.RECORD_AUDIO))
                 }
             },
-            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF10B981)),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = cs.primary,
+                contentColor = cs.onPrimary,
+            ),
             shape = RoundedCornerShape(12.dp),
             modifier = Modifier
                 .fillMaxWidth()
                 .height(50.dp),
         ) {
-            Icon(imageVector = Icons.AutoMirrored.Filled.PhoneCallback, contentDescription = null, tint = Color.White)
+            Icon(imageVector = Icons.AutoMirrored.Rounded.PhoneCallback, contentDescription = null, tint = cs.onPrimary)
             Spacer(modifier = Modifier.width(8.dp))
-            Text("Simulate Incoming Scam Call", fontWeight = FontWeight.Bold, color = Color.White)
+            Text("Simulate Incoming Scam Call", fontWeight = FontWeight.SemiBold, color = cs.onPrimary)
         }
 
         Spacer(modifier = Modifier.height(12.dp))
@@ -460,9 +476,121 @@ fun ProtectionScreen(
                 .fillMaxWidth()
                 .height(50.dp),
         ) {
-            Icon(imageVector = Icons.Default.Mic, contentDescription = null, tint = Color(0xFF10B981))
+            Icon(imageVector = Icons.Rounded.Mic, contentDescription = null, tint = cs.primary)
             Spacer(modifier = Modifier.width(8.dp))
-            Text("Open Live Mic Sandbox", fontWeight = FontWeight.Bold, color = Color(0xFF10B981))
+            Text("Open Live Mic Sandbox", fontWeight = FontWeight.SemiBold, color = cs.primary)
+        }
+    }
+}
+
+@Composable
+private fun ProtectedAppsSection(context: Context) {
+    val cs = MaterialTheme.colorScheme
+    val availableApps = remember { ProtectedAppsRepository.getAvailableTargetApps(context) }
+    var enabledPackages by remember { mutableStateOf(ProtectedAppsRepository.getEnabledPackages(context)) }
+
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = cs.surfaceContainer),
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Text(
+                text = "Heads-up scam alerts automatically pop up if you open any enabled app during a suspicious call.",
+                style = MaterialTheme.typography.bodySmall,
+                color = cs.onSurfaceVariant,
+            )
+
+            if (availableApps.isEmpty()) {
+                Spacer(modifier = Modifier.height(12.dp))
+                Text(
+                    text = "No UPI apps detected on this device.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = cs.onSurfaceVariant,
+                )
+            } else {
+                Spacer(modifier = Modifier.height(12.dp))
+                availableApps.forEachIndexed { index, app ->
+                    if (index > 0) {
+                        Spacer(modifier = Modifier.height(12.dp))
+                    }
+                    val isChecked = enabledPackages.contains(app.packageName)
+                    val appIcon = remember(app.packageName) {
+                        runCatching { context.packageManager.getApplicationIcon(app.packageName) }.getOrNull()
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            if (appIcon != null) {
+                                Image(
+                                    bitmap = appIcon.toBitmap().asImageBitmap(),
+                                    contentDescription = app.appName,
+                                    modifier = Modifier.size(32.dp),
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = Icons.Rounded.Security,
+                                    contentDescription = null,
+                                    tint = cs.primary,
+                                    modifier = Modifier.size(28.dp),
+                                )
+                            }
+
+                            Spacer(modifier = Modifier.width(12.dp))
+
+                            Column {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(
+                                        text = app.appName,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = cs.onSurface,
+                                    )
+                                    if (app.isDemoApp) {
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Surface(
+                                            shape = RoundedCornerShape(4.dp),
+                                            color = cs.primary.copy(alpha = 0.2f),
+                                        ) {
+                                            Text(
+                                                text = "DEMO",
+                                                fontSize = 9.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = cs.primary,
+                                                modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp),
+                                            )
+                                        }
+                                    }
+                                }
+                                Text(
+                                    text = app.packageName,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = cs.onSurfaceVariant,
+                                    fontSize = 10.sp,
+                                )
+                            }
+                        }
+
+                        Switch(
+                            checked = isChecked,
+                            onCheckedChange = { enabled ->
+                                ProtectedAppsRepository.setPackageEnabled(context, app.packageName, enabled)
+                                enabledPackages = ProtectedAppsRepository.getEnabledPackages(context)
+                            },
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = cs.surface,
+                                checkedTrackColor = cs.primary,
+                            ),
+                        )
+                    }
+                }
+            }
         }
     }
 }
@@ -474,12 +602,14 @@ private fun PermissionCard(
     isGranted: Boolean,
     onGrantClick: () -> Unit,
 ) {
+    val cs = MaterialTheme.colorScheme
+
     Surface(
         modifier = Modifier
             .fillMaxWidth()
             .padding(vertical = 4.dp),
-        shape = RoundedCornerShape(12.dp),
-        color = Color(0xFF1E293B),
+        shape = RoundedCornerShape(16.dp),
+        color = cs.surfaceContainer,
     ) {
         Row(
             modifier = Modifier
@@ -492,13 +622,12 @@ private fun PermissionCard(
                 Text(
                     text = title,
                     style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = Color.White,
+                    color = cs.onSurface,
                 )
                 Text(
                     text = subtitle,
                     style = MaterialTheme.typography.bodySmall,
-                    color = Color.Gray,
+                    color = cs.onSurfaceVariant,
                 )
             }
 
@@ -506,25 +635,24 @@ private fun PermissionCard(
 
             if (isGranted) {
                 Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = Color(0xFF065F46),
+                    shape = RoundedCornerShape(50),
+                    color = cs.primary.copy(alpha = 0.16f),
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Icon(
-                            imageVector = Icons.Default.CheckCircle,
+                            imageVector = Icons.Rounded.CheckCircle,
                             contentDescription = null,
-                            tint = Color.White,
+                            tint = cs.primary,
                             modifier = Modifier.size(14.dp),
                         )
                         Spacer(modifier = Modifier.width(4.dp))
                         Text(
                             text = "GRANTED",
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = Color.White,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = cs.primary,
                         )
                     }
                 }
@@ -532,16 +660,16 @@ private fun PermissionCard(
                 Button(
                     onClick = onGrantClick,
                     colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFB45309)),
-                    shape = RoundedCornerShape(8.dp),
+                    shape = RoundedCornerShape(50),
                 ) {
                     Icon(
-                        imageVector = Icons.Default.Warning,
+                        imageVector = Icons.Rounded.Warning,
                         contentDescription = null,
                         tint = Color.White,
                         modifier = Modifier.size(14.dp),
                     )
                     Spacer(modifier = Modifier.width(4.dp))
-                    Text("GRANT", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                    Text("GRANT", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
                 }
             }
         }

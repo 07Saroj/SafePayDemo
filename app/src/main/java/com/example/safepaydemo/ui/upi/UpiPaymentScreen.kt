@@ -24,16 +24,16 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Send
-import androidx.compose.material.icons.filled.AccountBalance
-import androidx.compose.material.icons.filled.AccountBalanceWallet
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.CreditCard
-import androidx.compose.material.icons.filled.ElectricBolt
-import androidx.compose.material.icons.filled.QrCodeScanner
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Smartphone
-import androidx.compose.material.icons.filled.Tag
+import androidx.compose.material.icons.automirrored.rounded.Send
+import androidx.compose.material.icons.rounded.AccountBalance
+import androidx.compose.material.icons.rounded.AccountBalanceWallet
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.CreditCard
+import androidx.compose.material.icons.rounded.ElectricBolt
+import androidx.compose.material.icons.rounded.QrCodeScanner
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Smartphone
+import androidx.compose.material.icons.rounded.Tag
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -77,6 +77,7 @@ fun UpiPaymentScreen(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
+    val cs = MaterialTheme.colorScheme
     val scrollState = rememberScrollState()
 
     var searchQuery by remember { mutableStateOf("") }
@@ -98,11 +99,11 @@ fun UpiPaymentScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(Color(0xFF0F172A))
+            .background(cs.background)
             .padding(16.dp)
             .verticalScroll(scrollState),
     ) {
-        // Top Search Bar & My UPI ID Pill
+        // Top search bar & My UPI ID pill
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -111,16 +112,16 @@ fun UpiPaymentScreen(
             OutlinedTextField(
                 value = searchQuery,
                 onValueChange = { searchQuery = it },
-                placeholder = { Text("Search name, number, or UPI ID", fontSize = 12.sp, color = Color.Gray) },
-                leadingIcon = { Icon(imageVector = Icons.Default.Search, contentDescription = null, tint = Color.Gray) },
+                placeholder = { Text("Search name, number, or UPI ID", fontSize = 12.sp, color = cs.onSurfaceVariant) },
+                leadingIcon = { Icon(imageVector = Icons.Rounded.Search, contentDescription = null, tint = cs.onSurfaceVariant) },
                 shape = RoundedCornerShape(24.dp),
                 colors = OutlinedTextFieldDefaults.colors(
-                    focusedContainerColor = Color(0xFF1E293B),
-                    unfocusedContainerColor = Color(0xFF1E293B),
-                    focusedBorderColor = Color(0xFF10B981),
+                    focusedContainerColor = cs.surfaceContainer,
+                    unfocusedContainerColor = cs.surfaceContainer,
+                    focusedBorderColor = cs.primary,
                     unfocusedBorderColor = Color.Transparent,
-                    focusedTextColor = Color.White,
-                    unfocusedTextColor = Color.White,
+                    focusedTextColor = cs.onSurface,
+                    unfocusedTextColor = cs.onSurface,
                 ),
                 modifier = Modifier.weight(1f),
                 singleLine = true,
@@ -129,33 +130,32 @@ fun UpiPaymentScreen(
             Spacer(modifier = Modifier.width(8.dp))
 
             Surface(
-                shape = RoundedCornerShape(16.dp),
-                color = Color(0xFF1E293B),
+                shape = RoundedCornerShape(50),
+                color = cs.surfaceContainer,
             ) {
                 Text(
                     text = "safepay.user@okicici",
                     fontSize = 10.sp,
-                    color = Color(0xFF10B981),
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                    color = cs.primary,
+                    fontWeight = FontWeight.Medium,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
                 )
             }
         }
 
         Spacer(modifier = Modifier.height(20.dp))
 
-        // UPI Money Transfer Hero Card
+        // UPI money transfer hero card
         Card(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(20.dp),
-            colors = CardDefaults.cardColors(containerColor = Color(0xFF1E293B)),
+            colors = CardDefaults.cardColors(containerColor = cs.surfaceContainer),
         ) {
             Column(modifier = Modifier.padding(16.dp)) {
                 Text(
                     text = "Money Transfers",
                     style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = Color.White,
+                    color = cs.onSurface,
                 )
                 Spacer(modifier = Modifier.height(16.dp))
                 Row(
@@ -164,16 +164,16 @@ fun UpiPaymentScreen(
                 ) {
                     UpiHeroButton(
                         label = "Scan any QR",
-                        icon = Icons.Default.QrCodeScanner,
-                        color = Color(0xFF10B981),
+                        icon = Icons.Rounded.QrCodeScanner,
+                        color = cs.primary,
                         onClick = {
-                            selectedContact = UpiRecentContact("Merchant QR Pay", "qr.merchant@okicici", Color(0xFF10B981))
+                            selectedContact = UpiRecentContact("Merchant QR Pay", "qr.merchant@okicici", Color(0xFF5BB974))
                             showPaymentSheet = true
                         },
                     )
                     UpiHeroButton(
                         label = "Pay Anyone",
-                        icon = Icons.AutoMirrored.Filled.Send,
+                        icon = Icons.AutoMirrored.Rounded.Send,
                         color = Color(0xFF3B82F6),
                         onClick = {
                             selectedContact = UpiRecentContact("Enter Recipient", "7968495948@ybl", Color(0xFF3B82F6))
@@ -182,13 +182,13 @@ fun UpiPaymentScreen(
                     )
                     UpiHeroButton(
                         label = "Bank & Self A/C",
-                        icon = Icons.Default.AccountBalance,
+                        icon = Icons.Rounded.AccountBalance,
                         color = Color(0xFF8B5CF6),
                         onClick = {},
                     )
                     UpiHeroButton(
                         label = "Balance",
-                        icon = Icons.Default.AccountBalanceWallet,
+                        icon = Icons.Rounded.AccountBalanceWallet,
                         color = Color(0xFFF59E0B),
                         onClick = {},
                     )
@@ -198,12 +198,11 @@ fun UpiPaymentScreen(
 
         Spacer(modifier = Modifier.height(20.dp))
 
-        // Recent Payments Row
+        // Recent payments row
         Text(
             text = "RECENT PAYMENTS",
             style = MaterialTheme.typography.labelSmall,
-            fontWeight = FontWeight.Bold,
-            color = Color(0xFF10B981),
+            color = cs.primary,
         )
         Spacer(modifier = Modifier.height(10.dp))
 
@@ -229,7 +228,7 @@ fun UpiPaymentScreen(
                         Text(
                             text = contact.name.take(1),
                             fontSize = 20.sp,
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.SemiBold,
                             color = Color.White,
                         )
                     }
@@ -237,7 +236,7 @@ fun UpiPaymentScreen(
                     Text(
                         text = contact.name,
                         fontSize = 11.sp,
-                        color = Color.White,
+                        color = cs.onSurface,
                         fontWeight = FontWeight.Medium,
                     )
                 }
@@ -246,12 +245,11 @@ fun UpiPaymentScreen(
 
         Spacer(modifier = Modifier.height(24.dp))
 
-        // Recharge & Bills Section
+        // Recharge & bills section
         Text(
             text = "RECHARGE & BILL PAYMENTS",
             style = MaterialTheme.typography.labelSmall,
-            fontWeight = FontWeight.Bold,
-            color = Color(0xFF10B981),
+            color = cs.primary,
         )
         Spacer(modifier = Modifier.height(10.dp))
 
@@ -259,20 +257,20 @@ fun UpiPaymentScreen(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceEvenly,
         ) {
-            BillServiceItem(label = "Mobile Recharge", icon = Icons.Default.Smartphone)
-            BillServiceItem(label = "Credit Card", icon = Icons.Default.CreditCard)
-            BillServiceItem(label = "Electricity", icon = Icons.Default.ElectricBolt)
-            BillServiceItem(label = "FASTag", icon = Icons.Default.Tag)
+            BillServiceItem(label = "Mobile Recharge", icon = Icons.Rounded.Smartphone)
+            BillServiceItem(label = "Credit Card", icon = Icons.Rounded.CreditCard)
+            BillServiceItem(label = "Electricity", icon = Icons.Rounded.ElectricBolt)
+            BillServiceItem(label = "FASTag", icon = Icons.Rounded.Tag)
         }
     }
 
-    // Payment Sheet
+    // Payment sheet
     if (showPaymentSheet && selectedContact != null) {
         ModalBottomSheet(
             onDismissRequest = { showPaymentSheet = false },
             sheetState = sheetState,
-            containerColor = Color(0xFF1E293B),
-            contentColor = Color.White,
+            containerColor = cs.surfaceContainer,
+            contentColor = cs.onSurface,
         ) {
             PaymentSheetContent(
                 contact = selectedContact!!,
@@ -307,24 +305,25 @@ private fun UpiHeroButton(
             Icon(imageVector = icon, contentDescription = label, tint = color, modifier = Modifier.size(26.dp))
         }
         Spacer(modifier = Modifier.height(6.dp))
-        Text(text = label, fontSize = 11.sp, color = Color.White, fontWeight = FontWeight.Medium)
+        Text(text = label, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Medium)
     }
 }
 
 @Composable
 private fun BillServiceItem(label: String, icon: ImageVector) {
+    val cs = MaterialTheme.colorScheme
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Surface(
             modifier = Modifier.size(48.dp),
             shape = CircleShape,
-            color = Color(0xFF334155),
+            color = cs.surfaceVariant,
         ) {
             Box(contentAlignment = Alignment.Center) {
-                Icon(imageVector = icon, contentDescription = label, tint = Color.White, modifier = Modifier.size(22.dp))
+                Icon(imageVector = icon, contentDescription = label, tint = cs.onSurface, modifier = Modifier.size(22.dp))
             }
         }
         Spacer(modifier = Modifier.height(4.dp))
-        Text(text = label, fontSize = 10.sp, color = Color.LightGray)
+        Text(text = label, fontSize = 10.sp, color = cs.onSurfaceVariant)
     }
 }
 
@@ -334,6 +333,7 @@ private fun PaymentSheetContent(
     contact: UpiRecentContact,
     onProceedToPay: (String) -> Unit,
 ) {
+    val cs = MaterialTheme.colorScheme
     var amountText by remember { mutableStateOf("100") }
     val quickAmounts = listOf("100", "200", "500", "1000", "2000")
 
@@ -350,17 +350,18 @@ private fun PaymentSheetContent(
                 .background(contact.avatarBg),
             contentAlignment = Alignment.Center,
         ) {
-            Text(text = contact.name.take(1), fontSize = 26.sp, fontWeight = FontWeight.Bold, color = Color.White)
+            Text(text = contact.name.take(1), fontSize = 26.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
         }
 
         Spacer(modifier = Modifier.height(10.dp))
 
-        Text(text = contact.name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = Color.White)
+        Text(text = contact.name, style = MaterialTheme.typography.titleLarge, color = cs.onSurface)
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(text = contact.upiId, fontSize = 12.sp, color = Color.Gray)
+            Text(text = contact.upiId, fontSize = 12.sp, color = cs.onSurfaceVariant)
             Spacer(modifier = Modifier.width(4.dp))
-            Icon(imageVector = Icons.Default.CheckCircle, contentDescription = "Verified", tint = Color(0xFF10B981), modifier = Modifier.size(14.dp))
-            Text(text = "UPI Verified", fontSize = 10.sp, color = Color(0xFF10B981), fontWeight = FontWeight.Bold)
+            Icon(imageVector = Icons.Rounded.CheckCircle, contentDescription = "Verified", tint = cs.primary, modifier = Modifier.size(14.dp))
+            Spacer(modifier = Modifier.width(2.dp))
+            Text(text = "UPI Verified", fontSize = 10.sp, color = cs.primary, fontWeight = FontWeight.Medium)
         }
 
         Spacer(modifier = Modifier.height(24.dp))
@@ -368,16 +369,16 @@ private fun PaymentSheetContent(
         OutlinedTextField(
             value = amountText,
             onValueChange = { amountText = it.filter { char -> char.isDigit() } },
-            prefix = { Text("₹ ", fontSize = 28.sp, fontWeight = FontWeight.Bold, color = Color.White) },
+            prefix = { Text("₹ ", fontSize = 28.sp, fontWeight = FontWeight.SemiBold, color = cs.onSurface) },
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
             shape = RoundedCornerShape(16.dp),
             colors = OutlinedTextFieldDefaults.colors(
-                focusedContainerColor = Color(0xFF0F172A),
-                unfocusedContainerColor = Color(0xFF0F172A),
-                focusedBorderColor = Color(0xFF10B981),
+                focusedContainerColor = cs.background,
+                unfocusedContainerColor = cs.background,
+                focusedBorderColor = cs.primary,
                 unfocusedBorderColor = Color.Transparent,
-                focusedTextColor = Color.White,
-                unfocusedTextColor = Color.White,
+                focusedTextColor = cs.onSurface,
+                unfocusedTextColor = cs.onSurface,
             ),
             modifier = Modifier.fillMaxWidth(0.7f),
             singleLine = true,
@@ -389,8 +390,8 @@ private fun PaymentSheetContent(
             quickAmounts.forEach { amt ->
                 SuggestionChip(
                     onClick = { amountText = amt },
-                    label = { Text("₹$amt", fontSize = 12.sp, color = Color.White) },
-                    colors = SuggestionChipDefaults.suggestionChipColors(containerColor = Color(0xFF334155)),
+                    label = { Text("₹$amt", fontSize = 12.sp, color = cs.onSurface) },
+                    colors = SuggestionChipDefaults.suggestionChipColors(containerColor = cs.surfaceVariant),
                 )
             }
         }
@@ -402,13 +403,16 @@ private fun PaymentSheetContent(
                 // TODO: Hook SafePay active-call fraud risk blocker here
                 onProceedToPay(amountText)
             },
-            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF10B981)),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = cs.primary,
+                contentColor = cs.onPrimary,
+            ),
             shape = RoundedCornerShape(12.dp),
             modifier = Modifier
                 .fillMaxWidth()
                 .height(52.dp),
         ) {
-            Text("Proceed To Pay ₹${amountText.ifBlank { "0" }}", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Color.White)
+            Text("Proceed To Pay ₹${amountText.ifBlank { "0" }}", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = cs.onPrimary)
         }
     }
 }

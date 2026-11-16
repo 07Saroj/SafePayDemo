@@ -29,10 +29,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CallEnd
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Shield
-import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material.icons.rounded.CallEnd
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -63,6 +63,8 @@ import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.example.safepaydemo.audio.SpeakerphoneManager
 import com.example.safepaydemo.model.RiskLevel
+import com.example.safepaydemo.ui.theme.PercentageTextStyle
+import com.example.safepaydemo.ui.theme.SafePayDemoTheme
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -143,14 +145,17 @@ class FloatingAlertOverlay(
 
             setContent {
                 val overlayState by state.collectAsState()
-                FloatingOverlayContent(
-                    state = overlayState,
-                    onMinimizeBanner = {
-                        setBannerMinimized(true)
-                        onMinimizeBannerRequest()
-                    },
-                    onEndCall = onEndCallRequest,
-                )
+                // The overlay window lives outside any Activity, so it needs its own theme wrapper.
+                SafePayDemoTheme(darkTheme = true) {
+                    FloatingOverlayContent(
+                        state = overlayState,
+                        onMinimizeBanner = {
+                            setBannerMinimized(true)
+                            onMinimizeBannerRequest()
+                        },
+                        onEndCall = onEndCallRequest,
+                    )
+                }
             }
         }
 
@@ -251,9 +256,10 @@ fun FloatingOverlayContent(
 ) {
     if (state.riskLevel == RiskLevel.SAFE || state.isBannerMinimized) return
 
+    val safeColor = MaterialTheme.colorScheme.surfaceContainer
     val containerColor by animateColorAsState(
         targetValue = when (state.riskLevel) {
-            RiskLevel.SAFE -> Color(0xFF1E293B)
+            RiskLevel.SAFE -> safeColor
             RiskLevel.WARNING -> Color(0xFFB45309)
             RiskLevel.ALERT -> Color(0xFFB91C1C)
         },
@@ -261,7 +267,7 @@ fun FloatingOverlayContent(
     )
 
     val percentage = (state.riskProbability * 100).toInt()
-    val titleText = if (state.riskLevel == RiskLevel.ALERT) "🛑 FRAUD ALERT ($percentage%)" else "⚠️ Medium Risk ($percentage%)"
+    val titleText = if (state.riskLevel == RiskLevel.ALERT) "FRAUD ALERT · $percentage%" else "MEDIUM RISK · $percentage%"
 
     Surface(
         modifier = Modifier
@@ -281,40 +287,50 @@ fun FloatingOverlayContent(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.weight(1f),
-                ) {
-                    Icon(
-                        imageVector = if (state.riskLevel == RiskLevel.ALERT) Icons.Default.Warning else Icons.Default.Shield,
-                        contentDescription = null,
-                        tint = Color.White,
-                        modifier = Modifier.size(24.dp),
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Column {
-                        Text(
-                            text = titleText,
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = Color.White,
-                        )
-                        if (state.isForegroundPaymentApp) {
-                            Surface(
-                                shape = RoundedCornerShape(6.dp),
-                                color = Color.White.copy(alpha = 0.25f),
-                            ) {
-                                Text(
-                                    text = "Payment App Guard Active",
-                                    fontSize = 10.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = Color.White,
-                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                                )
-                            }
+                Column(modifier = Modifier.weight(1f)) {
+                    // Subtle translucent risk badge
+                    Surface(
+                        shape = RoundedCornerShape(50),
+                        color = Color.White.copy(alpha = 0.18f),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(
+                                imageVector = if (state.riskLevel == RiskLevel.ALERT) Icons.Rounded.Warning else Icons.Rounded.Shield,
+                                contentDescription = null,
+                                tint = Color.White,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = titleText,
+                                style = PercentageTextStyle,
+                                color = Color.White,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                    if (state.isForegroundPaymentApp) {
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Surface(
+                            shape = RoundedCornerShape(6.dp),
+                            color = Color.White.copy(alpha = 0.25f),
+                        ) {
+                            Text(
+                                text = "Payment App Guard Active",
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = Color.White,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                            )
                         }
                     }
                 }
+
+                Spacer(modifier = Modifier.width(8.dp))
 
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     // Prominent End Call button with explicit contentPadding
@@ -325,14 +341,14 @@ fun FloatingOverlayContent(
                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
                         modifier = Modifier.height(36.dp),
                     ) {
-                        Icon(imageVector = Icons.Default.CallEnd, contentDescription = "End Call", tint = Color.White, modifier = Modifier.size(16.dp))
+                        Icon(imageVector = Icons.Rounded.CallEnd, contentDescription = "End Call", tint = Color.White, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text("End Call", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                        Text("End Call", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
                     }
 
                     Spacer(modifier = Modifier.width(6.dp))
 
-                    // Explicit circular Box for Close button
+                    // Explicit circular Box for the minimize (X) button
                     Box(
                         modifier = Modifier
                             .size(36.dp)
@@ -342,7 +358,7 @@ fun FloatingOverlayContent(
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(
-                            imageVector = Icons.Default.Close,
+                            imageVector = Icons.Rounded.Close,
                             contentDescription = "Minimize Banner",
                             tint = Color.White,
                             modifier = Modifier.size(20.dp),
@@ -357,7 +373,7 @@ fun FloatingOverlayContent(
                     state.matchedKeywords.forEach { keyword ->
                         SuggestionChip(
                             onClick = {},
-                            label = { Text(keyword, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color.Black) },
+                            label = { Text(keyword, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = Color.Black) },
                             colors = SuggestionChipDefaults.suggestionChipColors(containerColor = Color(0xFFFDE047)),
                         )
                     }

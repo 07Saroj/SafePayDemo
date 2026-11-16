@@ -4,12 +4,13 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Call
-import androidx.compose.material.icons.filled.History
-import androidx.compose.material.icons.filled.QrCodeScanner
-import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.rounded.Call
+import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.QrCodeScanner
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
@@ -22,8 +23,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.unit.sp
 import com.example.safepaydemo.ui.calllog.CallLogScreen
 import com.example.safepaydemo.ui.dialer.DialerScreen
 import com.example.safepaydemo.ui.protection.ProtectionScreen
@@ -35,11 +36,11 @@ enum class NavigationTab(
     val title: String,
     val icon: ImageVector,
 ) {
-    DIALER("Dialer", Icons.Default.Call),
-    CALL_LOGS("Call History", Icons.Default.History),
-    UPI_PAY("UPI Pay", Icons.Default.QrCodeScanner),
-    SCAM_VAULT("Scam Vault", Icons.Default.Shield),
-    SETTINGS("Settings", Icons.Default.Settings),
+    DIALER("Dialer", Icons.Rounded.Call),
+    CALL_LOGS("Call History", Icons.Rounded.History),
+    UPI_PAY("UPI Pay", Icons.Rounded.QrCodeScanner),
+    SCAM_VAULT("Scam Vault", Icons.Rounded.Shield),
+    SETTINGS("Settings", Icons.Rounded.Settings),
 }
 
 @Composable
@@ -51,13 +52,14 @@ fun MainNavigationScreen(
 ) {
     var selectedTab by remember { mutableIntStateOf(0) }
     var isInMicSandbox by remember { mutableStateOf(false) }
+    val cs = MaterialTheme.colorScheme
 
     Scaffold(
-        containerColor = Color(0xFF0F172A),
+        containerColor = cs.background,
         bottomBar = {
             NavigationBar(
-                containerColor = Color(0xFF1E293B),
-                contentColor = Color.White,
+                containerColor = cs.surface, // #181A1D
+                contentColor = cs.onSurface,
             ) {
                 NavigationTab.entries.forEachIndexed { index, tab ->
                     NavigationBarItem(
@@ -72,13 +74,19 @@ fun MainNavigationScreen(
                                 contentDescription = tab.title,
                             )
                         },
-                        label = { Text(tab.title) },
+                        label = {
+                            Text(
+                                text = tab.title,
+                                maxLines = 1,
+                                style = MaterialTheme.typography.labelMedium.copy(fontSize = 11.sp),
+                            )
+                        },
                         colors = NavigationBarItemDefaults.colors(
-                            selectedIconColor = Color(0xFF10B981),
-                            selectedTextColor = Color(0xFF10B981),
-                            unselectedIconColor = Color.Gray,
-                            unselectedTextColor = Color.Gray,
-                            indicatorColor = Color(0xFF334155),
+                            selectedIconColor = cs.onSecondaryContainer,
+                            selectedTextColor = cs.onSurface,
+                            unselectedIconColor = cs.onSurfaceVariant,
+                            unselectedTextColor = cs.onSurfaceVariant,
+                            indicatorColor = cs.secondaryContainer, // #28313B pill
                         ),
                     )
                 }

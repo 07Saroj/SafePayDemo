@@ -1,6 +1,5 @@
 package com.example.safepaydemo.ui.theme
 
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
@@ -24,24 +23,40 @@ private val LightColors = lightColorScheme(
 )
 
 private val DarkColors = darkColorScheme(
-    primary = PetrolLight,
-    onPrimary = OnPetrolLight,
-    background = Night,
-    onBackground = NightText,
-    surface = NightSurface,
-    onSurface = NightText,
-    surfaceVariant = NightVariant,
-    onSurfaceVariant = NightTextMuted,
-    outline = OutlineDark,
+    primary = ActionGreen,
+    onPrimary = OnActionGreen,
+    primaryContainer = ActionGreenContainer,
+    onPrimaryContainer = OnActionGreenContainer,
+    secondary = Color(0xFFB8C4CF),
+    onSecondary = Color(0xFF1B252E),
+    secondaryContainer = NavPillIndicator,
+    onSecondaryContainer = OnNavPill,
+    background = DarkBackground,
+    onBackground = DarkOnSurface,
+    surface = DarkSurface,
+    onSurface = DarkOnSurface,
+    surfaceVariant = DarkSurfaceVariant,
+    onSurfaceVariant = DarkOnSurfaceVariant,
+    surfaceContainerLowest = DarkBackground,
+    surfaceContainerLow = DarkSurface,
+    surfaceContainer = DarkSurfaceContainer,
+    surfaceContainerHigh = DarkSurfaceContainerHigh,
+    surfaceContainerHighest = DarkSurfaceVariant,
+    outline = DarkOutline,
+    outlineVariant = DarkOutlineVariant,
     error = ErrorDark,
     onError = Color(0xFF601410),
     errorContainer = ErrorContainerDark,
     onErrorContainer = OnErrorContainerDark,
 )
 
+/**
+ * The whole app is a dark dialer, so [darkTheme] defaults to true (previously the screens were
+ * hard-coded dark regardless of system theme). Pass false only if you build light variants of every screen.
+ */
 @Composable
 fun SafePayDemoTheme(
-    darkTheme: Boolean = isSystemInDarkTheme(),
+    darkTheme: Boolean = true,
     content: @Composable () -> Unit,
 ) {
     MaterialTheme(

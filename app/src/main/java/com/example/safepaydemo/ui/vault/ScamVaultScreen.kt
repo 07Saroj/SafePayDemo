@@ -22,8 +22,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -44,6 +44,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.SpanStyle
@@ -55,6 +56,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.safepaydemo.data.local.SafePayDatabase
 import com.example.safepaydemo.data.local.ScamLogEntity
+import com.example.safepaydemo.ui.theme.PercentageTextStyle
+import com.example.safepaydemo.ui.theme.SignalRed
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -66,6 +69,7 @@ fun ScamVaultScreen(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
+    val cs = MaterialTheme.colorScheme
     val scope = rememberCoroutineScope()
     val prefs = remember { context.getSharedPreferences("safepay_demo_prefs", Context.MODE_PRIVATE) }
     val showLiveTranscriptDemo = remember { prefs.getBoolean("show_live_transcript_demo", false) }
@@ -80,19 +84,18 @@ fun ScamVaultScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(Color(0xFF0F172A))
+            .background(cs.background)
             .padding(16.dp),
     ) {
         Text(
             text = "Scam Vault",
             style = MaterialTheme.typography.headlineMedium,
-            fontWeight = FontWeight.Bold,
-            color = Color.White,
+            color = cs.onBackground,
         )
         Text(
             text = "Flagged & suspicious call transcripts persisted locally.",
             style = MaterialTheme.typography.bodySmall,
-            color = Color.Gray,
+            color = cs.onSurfaceVariant,
         )
 
         Spacer(modifier = Modifier.size(12.dp))
@@ -104,22 +107,21 @@ fun ScamVaultScreen(
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Icon(
-                        imageVector = Icons.Default.Shield,
+                        imageVector = Icons.Rounded.Shield,
                         contentDescription = null,
-                        tint = Color(0xFF10B981),
+                        tint = cs.primary,
                         modifier = Modifier.size(64.dp),
                     )
                     Spacer(modifier = Modifier.height(12.dp))
                     Text(
                         text = "No Scam Calls Detected Yet",
                         style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = Color.White,
+                        color = cs.onSurface,
                     )
                     Text(
                         text = "Calls flagged as suspicious will appear here.",
                         style = MaterialTheme.typography.bodySmall,
-                        color = Color.Gray,
+                        color = cs.onSurfaceVariant,
                     )
                 }
             }
@@ -140,8 +142,8 @@ fun ScamVaultScreen(
         ModalBottomSheet(
             onDismissRequest = { selectedLog = null },
             sheetState = sheetState,
-            containerColor = Color(0xFF1E293B),
-            contentColor = Color.White,
+            containerColor = cs.surfaceContainer,
+            contentColor = cs.onSurface,
         ) {
             ScamDetailContent(
                 log = log,
@@ -164,20 +166,23 @@ private fun ScamLogCard(
     showTranscript: Boolean,
     onClick: () -> Unit,
 ) {
+    val cs = MaterialTheme.colorScheme
     val formattedDate = remember(log.timestamp) {
-        SimpleDateFormat("MMM dd, yyyy • hh:mm a", Locale.getDefault()).format(Date(log.timestamp))
+        SimpleDateFormat("MMM dd, yyyy · hh:mm a", Locale.getDefault()).format(Date(log.timestamp))
     }
     val keywords = remember(log.matchedKeywords) {
         log.matchedKeywords.split(",").map { it.trim() }.filter { it.isNotBlank() }
     }
+    val shape = RoundedCornerShape(16.dp)
 
     Surface(
         modifier = Modifier
             .fillMaxWidth()
             .padding(vertical = 6.dp)
+            .clip(shape)
             .clickable { onClick() },
-        shape = RoundedCornerShape(16.dp),
-        color = Color(0xFF1E293B),
+        shape = shape,
+        color = cs.surfaceContainer,
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
             Row(
@@ -189,26 +194,24 @@ private fun ScamLogCard(
                     Text(
                         text = log.callerName,
                         style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = Color.White,
+                        color = cs.onSurface,
                     )
                     Text(
                         text = formattedDate,
                         style = MaterialTheme.typography.bodySmall,
-                        color = Color.Gray,
+                        color = cs.onSurfaceVariant,
                     )
                 }
 
                 Surface(
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(50),
                     color = if (log.maxRiskLevel == "ALERT") Color(0xFFB91C1C) else Color(0xFFB45309),
                 ) {
                     Text(
                         text = "${(log.maxRiskProbability * 100).toInt()}% FRAUD",
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.ExtraBold,
+                        style = PercentageTextStyle.copy(fontSize = 11.sp, lineHeight = 16.sp),
                         color = Color.White,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
                     )
                 }
             }
@@ -231,7 +234,7 @@ private fun ScamLogCard(
                 Text(
                     text = log.fullTranscript,
                     style = MaterialTheme.typography.bodySmall,
-                    color = Color.LightGray,
+                    color = cs.onSurfaceVariant,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -246,9 +249,10 @@ private fun ScamDetailContent(
     showTranscript: Boolean,
     onDelete: () -> Unit,
 ) {
+    val cs = MaterialTheme.colorScheme
     val scrollState = rememberScrollState()
     val formattedDate = remember(log.timestamp) {
-        SimpleDateFormat("MMM dd, yyyy • hh:mm a", Locale.getDefault()).format(Date(log.timestamp))
+        SimpleDateFormat("MMM dd, yyyy · hh:mm a", Locale.getDefault()).format(Date(log.timestamp))
     }
     val keywords = remember(log.matchedKeywords) {
         log.matchedKeywords.split(",").map { it.trim() }.filter { it.isNotBlank() }
@@ -269,26 +273,24 @@ private fun ScamDetailContent(
                 Text(
                     text = log.callerName,
                     style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold,
-                    color = Color.White,
+                    color = cs.onSurface,
                 )
                 Text(
                     text = formattedDate,
                     style = MaterialTheme.typography.bodySmall,
-                    color = Color.Gray,
+                    color = cs.onSurfaceVariant,
                 )
             }
 
             Surface(
-                shape = RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape(50),
                 color = if (log.maxRiskLevel == "ALERT") Color(0xFFB91C1C) else Color(0xFFB45309),
             ) {
                 Text(
                     text = "${(log.maxRiskProbability * 100).toInt()}% RISK",
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Bold,
+                    style = PercentageTextStyle.copy(fontSize = 12.sp),
                     color = Color.White,
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
                 )
             }
         }
@@ -298,16 +300,15 @@ private fun ScamDetailContent(
         Text(
             text = "Full Call Transcript",
             style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.Bold,
-            color = Color(0xFF10B981),
+            color = cs.primary,
         )
 
         Spacer(modifier = Modifier.height(8.dp))
 
         Surface(
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(12.dp),
-            color = Color(0xFF0F172A),
+            shape = RoundedCornerShape(16.dp),
+            color = cs.background,
         ) {
             Text(
                 text = if (showTranscript) {
@@ -316,7 +317,7 @@ private fun ScamDetailContent(
                     buildAnnotatedString { append("Transcript hidden (Enable Demo mode in Settings to view)") }
                 },
                 style = MaterialTheme.typography.bodyMedium,
-                color = Color.White,
+                color = cs.onSurface,
                 modifier = Modifier.padding(16.dp),
             )
         }
@@ -325,17 +326,17 @@ private fun ScamDetailContent(
 
         Button(
             onClick = onDelete,
-            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFEF4444)),
+            colors = ButtonDefaults.buttonColors(containerColor = SignalRed),
             shape = RoundedCornerShape(12.dp),
             modifier = Modifier.fillMaxWidth(),
         ) {
             Icon(
-                imageVector = Icons.Default.Delete,
+                imageVector = Icons.Rounded.Delete,
                 contentDescription = null,
                 tint = Color.White,
             )
             Spacer(modifier = Modifier.width(8.dp))
-            Text("Delete Call Log", fontWeight = FontWeight.Bold, color = Color.White)
+            Text("Delete Call Log", fontWeight = FontWeight.SemiBold, color = Color.White)
         }
     }
 }
@@ -356,7 +357,7 @@ private fun highlightTranscriptKeywords(transcript: String, keywords: List<Strin
             if (idx > lastIndex) {
                 append(transcript.substring(lastIndex, idx))
             }
-            withStyle(style = SpanStyle(color = Color(0xFFEF4444), fontWeight = FontWeight.Bold)) {
+            withStyle(style = SpanStyle(color = Color(0xFFEF4444), fontWeight = FontWeight.SemiBold)) {
                 append(transcript.substring(idx, idx + keyword.length))
             }
             lastIndex = idx + keyword.length
