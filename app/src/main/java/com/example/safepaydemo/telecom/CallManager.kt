@@ -21,6 +21,15 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import java.lang.ref.WeakReference
 
+data class PostCallAlertContext(
+    val callerName: String,
+    val phoneNumber: String,
+    val riskLevel: RiskLevel,
+    val riskProbability: Float,
+    val matchedKeywords: List<String>,
+    val endedAtMs: Long,
+)
+
 object CallManager {
 
     private const val TAG = "CallManager"
@@ -59,6 +68,17 @@ object CallManager {
     private val _isSavedContact = MutableStateFlow(false)
     val isSavedContact: StateFlow<Boolean> = _isSavedContact.asStateFlow()
 
+    private val _postCallAlert = MutableStateFlow<PostCallAlertContext?>(null)
+    val postCallAlert: StateFlow<PostCallAlertContext?> = _postCallAlert.asStateFlow()
+
+    @Volatile
+    private var peakRiskProbability = 0f
+
+    @Volatile
+    private var peakRiskLevel = RiskLevel.SAFE
+
+    private val peakMatchedKeywords = mutableSetOf<String>()
+
     // Shared live risk state driven by SafePayOverlayService as single pipeline owner
     val liveRiskProbability = MutableStateFlow(0f)
     val liveRiskLevel = MutableStateFlow(RiskLevel.SAFE)
@@ -85,6 +105,10 @@ object CallManager {
                 }
             }
         }
+    }
+
+    fun clearPostCallAlert() {
+        _postCallAlert.value = null
     }
 
     fun startSimulatedIncomingCall(
@@ -128,10 +152,32 @@ object CallManager {
     }
 
     fun updateLiveRisk(probability: Float, level: RiskLevel, matchedKeywords: List<String>, transcript: String) {
+        if (_callState.value == Call.STATE_DISCONNECTED) return
+
         liveRiskProbability.value = probability
         liveRiskLevel.value = level
         liveMatchedKeywords.value = matchedKeywords
         liveTranscript.value = transcript
+
+        if (probability >= peakRiskProbability) {
+            peakRiskProbability = probability
+            peakRiskLevel = level
+        }
+        peakMatchedKeywords.addAll(matchedKeywords)
+    }
+
+    private fun archivePostCallAlertIfRisky() {
+        if (peakRiskLevel == RiskLevel.WARNING || peakRiskLevel == RiskLevel.ALERT) {
+            val caller = _callerName.value.ifBlank { _phoneNumber.value.ifBlank { "Unknown Caller" } }
+            _postCallAlert.value = PostCallAlertContext(
+                callerName = caller,
+                phoneNumber = _phoneNumber.value,
+                riskLevel = peakRiskLevel,
+                riskProbability = peakRiskProbability,
+                matchedKeywords = peakMatchedKeywords.toList(),
+                endedAtMs = System.currentTimeMillis(),
+            )
+        }
     }
 
     fun resetLiveRisk() {
@@ -139,6 +185,9 @@ object CallManager {
         liveRiskLevel.value = RiskLevel.SAFE
         liveMatchedKeywords.value = emptyList()
         liveTranscript.value = ""
+        peakRiskProbability = 0f
+        peakRiskLevel = RiskLevel.SAFE
+        peakMatchedKeywords.clear()
     }
 
     fun setService(service: InCallService?) {
@@ -147,6 +196,12 @@ object CallManager {
 
     @Suppress("DEPRECATION")
     fun setCall(call: Call, context: Context) {
+        if (isSimulatedCall) {
+            demoRingtone?.stop()
+            demoRingtone = null
+            isSimulatedCall = false
+        }
+
         if ((activeCall != null) && (activeCall != call)) {
             activeCall?.unregisterCallback(callCallback)
         }
@@ -235,18 +290,14 @@ object CallManager {
         demoRingtone = null
 
         appContext?.let { ctx ->
-            val serviceIntent = Intent(ctx, SafePayOverlayService::class.java).apply {
-                action = SafePayOverlayService.ACTION_STOP_OVERLAY
-            }
-            try {
-                ctx.startService(serviceIntent)
-            } catch (e: Exception) {
-                Log.e(TAG, "Failed to stop overlay service", e)
+            runCatching {
+                ctx.stopService(Intent(ctx, SafePayOverlayService::class.java))
             }
         }
 
         _callState.value = Call.STATE_DISCONNECTED
         isSimulatedCall = false
+        archivePostCallAlertIfRisky()
         resetLiveRisk()
     }
 
@@ -326,6 +377,7 @@ object CallManager {
         activeCall = null
         inCallServiceRef = null
         _callState.value = Call.STATE_DISCONNECTED
+        archivePostCallAlertIfRisky()
         resetLiveRisk()
     }
 }

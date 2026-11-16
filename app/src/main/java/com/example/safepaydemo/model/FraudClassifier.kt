@@ -33,12 +33,16 @@ class FraudClassifier private constructor(
     private val hasTokenTypeIds: Boolean,
 ) : AutoCloseable {
 
+    @Volatile
+    private var isClosed = false
+
     /**
      * Returns the fraud probability (0.0..1.0) for [text]. Blank text scores 0.
      * Thread-safe; calls are serialized.
      */
     @Synchronized
     fun predict(text: String): Float {
+        if (isClosed) return 0f
         val clean = text.trim()
         if (clean.isEmpty()) return 0f
 
@@ -71,6 +75,8 @@ class FraudClassifier private constructor(
 
     @Synchronized
     override fun close() {
+        if (isClosed) return
+        isClosed = true
         runCatching { tokenizer.close() }
         runCatching { session.close() }
     }

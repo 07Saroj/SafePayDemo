@@ -19,6 +19,7 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Wraps [AudioRecorder] + [WhisperEngine] to give continuous live on-device speech transcription.
@@ -31,6 +32,7 @@ class WhisperSpeechCaptureManager(context: Context) {
 
     private val whisperEngine = WhisperEngine(appContext)
     @Volatile private var hasAcquiredModel = false
+    private val isReleased = AtomicBoolean(false)
 
     private val _events = MutableSharedFlow<SpeechEvent>(
         extraBufferCapacity = 256,
@@ -117,18 +119,27 @@ class WhisperSpeechCaptureManager(context: Context) {
         _isListening.value = false
         startJob?.cancel()
         startJob = null
-        audioRecorder?.stopRecording()
+        val recorder = audioRecorder
         audioRecorder = null
+        recorder?.stopRecording()
     }
 
     /**
-     * Frees recorder and native model.
+     * Frees recorder and native model safely.
      */
     fun release() {
-        stop(flush = false)
-        if (hasAcquiredModel) {
-            hasAcquiredModel = false
-            scope.launch(Dispatchers.IO) {
+        if (isReleased.getAndSet(true)) return
+        _isListening.value = false
+        startJob?.cancel()
+        startJob = null
+        val recorder = audioRecorder
+        audioRecorder = null
+        scope.launch(Dispatchers.IO) {
+            runCatching {
+                recorder?.stopAndAwaitIdle()
+            }
+            if (hasAcquiredModel) {
+                hasAcquiredModel = false
                 runCatching { whisperEngine.releaseModel() }
             }
         }

@@ -12,6 +12,7 @@ import android.util.Log
 import androidx.core.app.NotificationCompat
 import com.example.safepaydemo.R
 import com.example.safepaydemo.helper.ContactHelper
+import com.example.safepaydemo.service.SafePayOverlayService
 import com.example.safepaydemo.ui.incall.InCallActivity
 
 class SafePayInCallService : InCallService() {
@@ -44,6 +45,9 @@ class SafePayInCallService : InCallService() {
         Log.i(TAG, "onCallRemoved")
         cancelIncomingCallNotification()
         CallManager.clearCall()
+        runCatching {
+            stopService(Intent(this, SafePayOverlayService::class.java))
+        }
     }
 
     @Deprecated("Deprecated in Java")

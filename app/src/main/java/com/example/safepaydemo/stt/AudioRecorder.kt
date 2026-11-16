@@ -28,7 +28,7 @@ class AudioRecorder(
     private val audioFormat = AudioFormat.ENCODING_PCM_16BIT
     private val minBufferSize = max(
         AudioRecord.getMinBufferSize(sampleRate, channelConfig, audioFormat),
-        sampleRate * 2
+        sampleRate * 2,
     )
 
     // Derived properties from config
@@ -45,6 +45,7 @@ class AudioRecorder(
     private var totalSamplesProcessed = 0L
     private var noiseFloorRms = 0.018f
     private val bufferMutex = Mutex()
+    private val transcribeMutex = Mutex()
 
     @Volatile private var isRecording = false
     private var audioRecord: AudioRecord? = null
@@ -66,18 +67,18 @@ class AudioRecorder(
         try {
             // 1. Prefer VOICE_RECOGNITION for STT (raw, unclipped audio)
             audioRecord = AudioRecord(
-                MediaRecorder.AudioSource.VOICE_RECOGNITION, sampleRate, channelConfig, audioFormat, minBufferSize
+                MediaRecorder.AudioSource.VOICE_RECOGNITION, sampleRate, channelConfig, audioFormat, minBufferSize,
             )
             if (audioRecord?.state != AudioRecord.STATE_INITIALIZED) {
                 // Fallback to VOICE_COMMUNICATION
                 audioRecord = AudioRecord(
-                    MediaRecorder.AudioSource.VOICE_COMMUNICATION, sampleRate, channelConfig, audioFormat, minBufferSize
+                    MediaRecorder.AudioSource.VOICE_COMMUNICATION, sampleRate, channelConfig, audioFormat, minBufferSize,
                 )
             }
             if (audioRecord?.state != AudioRecord.STATE_INITIALIZED) {
                 // Fallback to standard MIC
                 audioRecord = AudioRecord(
-                    MediaRecorder.AudioSource.MIC, sampleRate, channelConfig, audioFormat, minBufferSize
+                    MediaRecorder.AudioSource.MIC, sampleRate, channelConfig, audioFormat, minBufferSize,
                 )
             }
             if (audioRecord?.state != AudioRecord.STATE_INITIALIZED) {
@@ -191,7 +192,9 @@ class AudioRecorder(
 
                     // 3. RMS-based gain normalization (targetRms = 0.09f, capped at maxGain = 2.2x)
                     val normalizedAudio = normalizeAudioBuffer(rawAudio, rawRms)
-                    val result = whisperEngine.transcribeBuffer(normalizedAudio, threads)
+                    val result = transcribeMutex.withLock {
+                        whisperEngine.transcribeBuffer(normalizedAudio, threads)
+                    }
                     val rawText = result.split(" | BENCHMARK: ")[0].trim()
                     val cleanText = whisperEngine.cleanHallucinations(rawText)
 
@@ -238,5 +241,23 @@ class AudioRecorder(
             Log.e("AudioRecorder", "Error stopping AudioRecord", e)
         }
         audioRecord = null
+    }
+
+    suspend fun stopAndAwaitIdle() {
+        isRecording = false
+        recorderJob?.cancel()
+        transcriberJob?.cancel()
+        try {
+            echoCanceler?.release()
+            echoCanceler = null
+            audioRecord?.stop()
+            audioRecord?.release()
+        } catch (e: Exception) {
+            Log.e("AudioRecorder", "Error stopping AudioRecord", e)
+        }
+        audioRecord = null
+        transcribeMutex.withLock {
+            // Awaits any in-flight native C++ transcription call before returning
+        }
     }
 }

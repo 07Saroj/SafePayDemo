@@ -56,7 +56,14 @@ class SafePayOverlayService : Service() {
     private var maxRiskLevel = RiskLevel.SAFE
     private val accumulatedMatchedKeywords = mutableSetOf<String>()
 
+    @Volatile
+    private var isMonitoringActive = false
+
+    @Volatile
+    private var isLogSavedForCurrentCall = false
+
     private var autoRecedeJob: Job? = null
+    private var simulationScheduleJob: Job? = null
 
     override fun onCreate() {
         super.onCreate()
@@ -86,8 +93,10 @@ class SafePayOverlayService : Service() {
         serviceScope.launch {
             while (true) {
                 delay(1500)
-                if (maxRiskLevel == RiskLevel.WARNING || maxRiskLevel == RiskLevel.ALERT) {
-                    val isPaymentAppInForeground = checkForegroundPaymentApp()
+                if (isMonitoringActive && (maxRiskLevel == RiskLevel.WARNING || maxRiskLevel == RiskLevel.ALERT)) {
+                    val isPaymentAppInForeground = withContext(Dispatchers.IO) {
+                        checkForegroundPaymentApp()
+                    }
                     withContext(Dispatchers.Main) {
                         overlay?.setForegroundPaymentApp(isPaymentAppInForeground)
                         if (isPaymentAppInForeground) {
@@ -124,7 +133,8 @@ class SafePayOverlayService : Service() {
                     Log.e(TAG, "startForeground for simulation failed", e)
                 }
 
-                serviceScope.launch {
+                simulationScheduleJob?.cancel()
+                simulationScheduleJob = serviceScope.launch {
                     delay(delaySec * 1000L)
                     CallManager.triggerSimulatedRinging(applicationContext, callerName, phoneNumber)
                     postHeadsUpSimulatedCallNotification(callerName, phoneNumber)
@@ -157,6 +167,18 @@ class SafePayOverlayService : Service() {
                 val prefs = getSharedPreferences("safepay_demo_prefs", MODE_PRIVATE)
                 val showDemoTranscript = prefs.getBoolean("show_live_transcript_demo", false)
 
+                if (isMonitoringActive && currentPhoneNumber == phoneNumber && phoneNumber.isNotBlank()) {
+                    Log.d(TAG, "Overlay monitoring already active for $phoneNumber; ensuring UI attached.")
+                    createNotificationChannel()
+                    updateNotificationContent(phoneNumber, contactName, isSavedContact)
+                    if (Settings.canDrawOverlays(this)) {
+                        overlay?.show(phoneNumber, isSavedContact, contactName)
+                    }
+                    return START_NOT_STICKY
+                }
+
+                isMonitoringActive = true
+                isLogSavedForCurrentCall = false
                 currentPhoneNumber = phoneNumber
                 currentContactName = contactName
                 currentIsSavedContact = isSavedContact
@@ -183,7 +205,9 @@ class SafePayOverlayService : Service() {
                     Log.e(TAG, "startForeground failed", e)
                 }
 
-                speakerphoneManager.onCallConnected(isSavedContact)
+                if (CallManager.isSimulatedCall || CallManager.activeCall == null) {
+                    speakerphoneManager.onCallConnected(isSavedContact)
+                }
 
                 if (Settings.canDrawOverlays(this)) {
                     if (overlay == null) {
@@ -333,6 +357,7 @@ class SafePayOverlayService : Service() {
     }
 
     private fun onSpeechEvent(event: SpeechEvent) {
+        if (!isMonitoringActive) return
         when (event) {
             is SpeechEvent.Partial -> {
                 currentPartial = event.text
@@ -367,6 +392,8 @@ class SafePayOverlayService : Service() {
 
     private suspend fun runInferenceLoop() {
         for (text in inferenceRequests) {
+            if (!isMonitoringActive) continue
+
             val keywordResult = ScamKeywordMatcher.evaluate(text)
             val modelProbability = try {
                 classifier?.predict(text) ?: 0f
@@ -385,6 +412,7 @@ class SafePayOverlayService : Service() {
             accumulatedMatchedKeywords.addAll(keywordResult.matchedKeywords)
 
             withContext(Dispatchers.Main) {
+                if (!isMonitoringActive) return@withContext
                 overlay?.updateRisk(
                     probability = fusedProbability,
                     level = level,
@@ -404,7 +432,9 @@ class SafePayOverlayService : Service() {
     }
 
     private fun stopOverlayService() {
+        isMonitoringActive = false
         autoRecedeJob?.cancel()
+        simulationScheduleJob?.cancel()
         cancelSimulatedCallNotification()
         saveCallLogToDatabase()
         speechManager?.stop(flush = false)
@@ -416,6 +446,9 @@ class SafePayOverlayService : Service() {
     }
 
     private fun saveCallLogToDatabase() {
+        if (isLogSavedForCurrentCall) return
+        isLogSavedForCurrentCall = true
+
         val fullTranscript = (segments + currentPartial).filter { it.isNotBlank() }.joinToString(" ")
         // Save call log for both WARNING and ALERT levels (or if transcript is recorded)
         if (fullTranscript.isBlank() && maxRiskLevel == RiskLevel.SAFE) return
@@ -444,16 +477,28 @@ class SafePayOverlayService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onDestroy() {
+        isMonitoringActive = false
         autoRecedeJob?.cancel()
+        simulationScheduleJob?.cancel()
         cancelSimulatedCallNotification()
+        saveCallLogToDatabase()
         serviceJob.cancel()
-        speechManager?.release()
+
+        val speechToRelease = speechManager
         speechManager = null
-        classifier?.close()
+
+        val classifierToClose = classifier
         classifier = null
+
         speakerphoneManager.restoreNormalAudio()
         overlay?.dismiss()
         overlay = null
+
+        CoroutineScope(Dispatchers.IO).launch {
+            runCatching { speechToRelease?.release() }
+            runCatching { classifierToClose?.close() }
+        }
+
         super.onDestroy()
     }
 

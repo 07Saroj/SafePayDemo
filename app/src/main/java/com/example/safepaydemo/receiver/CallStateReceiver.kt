@@ -7,6 +7,7 @@ import android.telephony.TelephonyManager
 import androidx.core.content.ContextCompat
 import com.example.safepaydemo.helper.ContactHelper
 import com.example.safepaydemo.service.SafePayOverlayService
+import com.example.safepaydemo.telecom.CallManager
 
 class CallStateReceiver : BroadcastReceiver() {
 
@@ -36,6 +37,10 @@ class CallStateReceiver : BroadcastReceiver() {
             }
 
             TelephonyManager.EXTRA_STATE_OFFHOOK -> {
+                if (CallManager.activeCall != null && !CallManager.isCallGuardArmed.value) {
+                    return
+                }
+
                 val activeNumber = if (!incomingNumber.isNullOrBlank()) incomingNumber else cachedIncomingNumber
                 val callerInfo = ContactHelper.getCallerInfo(context, activeNumber)
 
@@ -54,13 +59,8 @@ class CallStateReceiver : BroadcastReceiver() {
 
             TelephonyManager.EXTRA_STATE_IDLE -> {
                 cachedIncomingNumber = null
-                val serviceIntent = Intent(context, SafePayOverlayService::class.java).apply {
-                    action = SafePayOverlayService.ACTION_STOP_OVERLAY
-                }
-                try {
-                    context.startService(serviceIntent)
-                } catch (e: Exception) {
-                    e.printStackTrace()
+                runCatching {
+                    context.stopService(Intent(context, SafePayOverlayService::class.java))
                 }
             }
         }

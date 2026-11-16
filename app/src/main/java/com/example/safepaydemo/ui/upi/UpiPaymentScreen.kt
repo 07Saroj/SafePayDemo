@@ -83,6 +83,9 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.safepaydemo.model.RiskLevel
 import com.example.safepaydemo.telecom.CallManager
+import com.example.safepaydemo.telecom.PostCallAlertContext
+import kotlinx.coroutines.delay
+import java.util.Locale
 
 data class UpiRecentContact(
     val name: String,
@@ -107,6 +110,7 @@ fun UpiPaymentScreen(
     val activeCallerName by CallManager.callerName.collectAsStateWithLifecycle()
     val activePhoneNumber by CallManager.phoneNumber.collectAsStateWithLifecycle()
     val isSavedContact by CallManager.isSavedContact.collectAsStateWithLifecycle()
+    val postCallAlert by CallManager.postCallAlert.collectAsStateWithLifecycle()
 
     val isCallActive = callState == Call.STATE_ACTIVE ||
             callState == Call.STATE_DIALING ||
@@ -122,8 +126,34 @@ fun UpiPaymentScreen(
     var selectedContact by remember { mutableStateOf<UpiRecentContact?>(null) }
     var showPaymentSheet by remember { mutableStateOf(false) }
     var pendingBlockedAmount by remember { mutableStateOf<String?>(null) }
+    var showCooldownDialog by remember { mutableStateOf(false) }
 
-    // Reset any pending call-risk dialog immediately when the call ends
+    var remainingCooldownSeconds by remember { androidx.compose.runtime.mutableIntStateOf(0) }
+    val cooldownDurationMs = 120_000L
+
+    LaunchedEffect(postCallAlert) {
+        val alert = postCallAlert
+        if (alert != null) {
+            while (true) {
+                val elapsedMs = System.currentTimeMillis() - alert.endedAtMs
+                if (elapsedMs >= cooldownDurationMs) {
+                    CallManager.clearPostCallAlert()
+                    remainingCooldownSeconds = 0
+                    showCooldownDialog = false
+                    break
+                } else {
+                    val remainingMs = cooldownDurationMs - elapsedMs
+                    remainingCooldownSeconds = ((remainingMs / 1000L).toInt() + 1).coerceAtLeast(0)
+                }
+                delay(1000L)
+            }
+        } else {
+            remainingCooldownSeconds = 0
+            showCooldownDialog = false
+        }
+    }
+
+    // Reset pending call-risk dialog immediately when the call ends
     LaunchedEffect(isCallActive) {
         if (!isCallActive) {
             pendingBlockedAmount = null
@@ -162,6 +192,7 @@ fun UpiPaymentScreen(
         val cleanAmount = amount.ifBlank { "0" }
         showPaymentSheet = false
         pendingBlockedAmount = null
+        showCooldownDialog = false
         Toast.makeText(
             context,
             "Simulated payment of ₹$cleanAmount to ${selectedContact?.name ?: "Recipient"} processed",
@@ -405,10 +436,13 @@ fun UpiPaymentScreen(
         ) {
             PaymentSheetContent(
                 contact = selectedContact!!,
-                isCallGuardRisky = shouldInterceptPayment,
+                isCallGuardRisky = shouldInterceptPayment || (postCallAlert != null && remainingCooldownSeconds > 0),
                 onProceedToPay = { amount ->
                     if (shouldInterceptPayment) {
                         pendingBlockedAmount = amount.ifBlank { "100" }
+                    } else if (postCallAlert != null && remainingCooldownSeconds > 0) {
+                        pendingBlockedAmount = amount.ifBlank { "100" }
+                        showCooldownDialog = true
                     } else {
                         executeSimulatedPayment(amount)
                     }
@@ -418,7 +452,7 @@ fun UpiPaymentScreen(
     }
 
     // Centered Rectangular Alert Dialog when attempting payment during a risky/unknown active call
-    if (pendingBlockedAmount != null && selectedContact != null) {
+    if (pendingBlockedAmount != null && selectedContact != null && !showCooldownDialog) {
         PaymentFraudAlertDialog(
             contact = selectedContact!!,
             amount = pendingBlockedAmount!!,
@@ -442,6 +476,32 @@ fun UpiPaymentScreen(
             },
         )
     }
+
+    // Post-Call Cooling-Off Dialog
+    if (showCooldownDialog && pendingBlockedAmount != null && selectedContact != null && postCallAlert != null) {
+        PostCallCooldownAlertDialog(
+            alert = postCallAlert!!,
+            remainingSeconds = remainingCooldownSeconds,
+            contact = selectedContact!!,
+            amount = pendingBlockedAmount!!,
+            onCancelPayment = {
+                showCooldownDialog = false
+                pendingBlockedAmount = null
+                showPaymentSheet = false
+            },
+            onPayAnyway = {
+                showCooldownDialog = false
+                CallManager.clearPostCallAlert()
+                executeSimulatedPayment(pendingBlockedAmount!!)
+            },
+        )
+    }
+}
+
+private fun formatMmSs(seconds: Int): String {
+    val m = seconds / 60
+    val s = seconds % 60
+    return String.format(Locale.US, "%02d:%02d", m, s)
 }
 
 @Composable
@@ -450,45 +510,53 @@ private fun ActiveCallUpiStatusStrip(
     riskProbability: Float,
     callerName: String,
 ) {
-    val cs = MaterialTheme.colorScheme
     val percentage = (riskProbability * 100).toInt()
-    val accentColor = when (riskLevel) {
-        RiskLevel.ALERT -> Color(0xFFEF4444)
-        RiskLevel.WARNING -> Color(0xFFF59E0B)
-        RiskLevel.SAFE -> cs.primary
-    }
-    val statusTitle = when (riskLevel) {
-        RiskLevel.ALERT -> "High Scam Risk ($percentage%) · Payments Guarded"
-        RiskLevel.WARNING -> "Suspicious Call ($percentage%) · Verify Before Paying"
-        RiskLevel.SAFE -> "Call Guard Active · Connected with $callerName"
+
+    val (containerBg, statusIcon, statusTitle) = when (riskLevel) {
+        RiskLevel.ALERT -> Triple(
+            Color(0xFFB91C1C),
+            Icons.Rounded.GppBad,
+            "High Scam Risk ($percentage%) · Payments Guarded",
+        )
+        RiskLevel.WARNING -> Triple(
+            Color(0xFFB45309),
+            Icons.Rounded.Shield,
+            "Suspicious Call ($percentage%) · Verify Before Paying",
+        )
+        RiskLevel.SAFE -> Triple(
+            Color(0xFF065F46),
+            Icons.Rounded.Shield,
+            "Call Guard Active · Connected with $callerName",
+        )
     }
 
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(14.dp),
-        color = accentColor.copy(alpha = 0.14f),
-        border = BorderStroke(1.dp, accentColor.copy(alpha = 0.45f)),
+        color = containerBg,
+        shadowElevation = 4.dp,
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 10.dp),
+                .padding(horizontal = 14.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(
-                imageVector = if (riskLevel == RiskLevel.SAFE) Icons.Rounded.Shield else Icons.Rounded.Warning,
+                imageVector = statusIcon,
                 contentDescription = null,
-                tint = accentColor,
+                tint = Color.White,
                 modifier = Modifier.size(18.dp),
             )
-            Spacer(modifier = Modifier.width(8.dp))
+            Spacer(modifier = Modifier.width(10.dp))
             Text(
                 text = statusTitle,
                 fontSize = 12.sp,
-                fontWeight = FontWeight.Medium,
-                color = cs.onSurface,
+                fontWeight = FontWeight.SemiBold,
+                color = Color.White,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
+                style = TextStyle(fontFeatureSettings = "tnum"),
             )
         }
     }
@@ -728,6 +796,231 @@ private fun PaymentFraudAlertDialog(
                 ) {
                     Text(
                         text = "I trust this recipient · Pay ₹$amount anyway",
+                        fontSize = 11.sp,
+                        color = cs.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun PostCallCooldownAlertDialog(
+    alert: PostCallAlertContext,
+    remainingSeconds: Int,
+    contact: UpiRecentContact,
+    amount: String,
+    onCancelPayment: () -> Unit,
+    onPayAnyway: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val isHighRisk = alert.riskLevel == RiskLevel.ALERT
+    val accentColor = if (isHighRisk) Color(0xFFEF4444) else Color(0xFFF59E0B)
+    val percentage = (alert.riskProbability * 100).toInt()
+
+    Dialog(
+        onDismissRequest = onCancelPayment,
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            dismissOnBackPress = true,
+            dismissOnClickOutside = false,
+        ),
+    ) {
+        Card(
+            modifier = Modifier
+                .fillMaxWidth(0.92f)
+                .padding(vertical = 16.dp),
+            shape = RoundedCornerShape(22.dp),
+            colors = CardDefaults.cardColors(containerColor = cs.surfaceContainer),
+            border = BorderStroke(1.5.dp, accentColor.copy(alpha = 0.7f)),
+            elevation = CardDefaults.cardElevation(defaultElevation = 16.dp),
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(20.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(44.dp)
+                            .clip(CircleShape)
+                            .background(accentColor.copy(alpha = 0.16f)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Warning,
+                            contentDescription = null,
+                            tint = accentColor,
+                            modifier = Modifier.size(24.dp),
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.width(12.dp))
+
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "COOLING-OFF PERIOD · WAIT BEFORE PAYING",
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = accentColor,
+                            letterSpacing = 0.3.sp,
+                        )
+                        Text(
+                            text = "Flagged Call Ended · Peak Risk $percentage%",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = cs.onSurfaceVariant,
+                            style = TextStyle(fontFeatureSettings = "tnum"),
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(14.dp))
+
+                // Live Countdown Pill
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(14.dp),
+                    color = accentColor.copy(alpha = 0.14f),
+                    border = BorderStroke(1.dp, accentColor.copy(alpha = 0.45f)),
+                ) {
+                    Column(
+                        modifier = Modifier.padding(12.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Text(
+                            text = "Recommended Wait: ${formatMmSs(remainingSeconds)}",
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = cs.onSurface,
+                            style = TextStyle(fontFeatureSettings = "tnum"),
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = "Scammers frequently instruct victims to disconnect the call right before completing a UPI transfer.",
+                            fontSize = 11.sp,
+                            color = cs.onSurfaceVariant,
+                            textAlign = TextAlign.Center,
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(14.dp))
+
+                if (alert.matchedKeywords.isNotEmpty()) {
+                    FlowRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        alert.matchedKeywords.take(4).forEach { keyword ->
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = accentColor.copy(alpha = 0.15f),
+                                border = BorderStroke(1.dp, accentColor.copy(alpha = 0.35f)),
+                            ) {
+                                Text(
+                                    text = keyword,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = accentColor,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                )
+                            }
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(14.dp))
+                }
+
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(14.dp),
+                    color = cs.background,
+                    border = BorderStroke(1.dp, cs.outlineVariant),
+                ) {
+                    Column(modifier = Modifier.padding(14.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "PAYING TO",
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = cs.onSurfaceVariant,
+                                )
+                                Text(
+                                    text = contact.name,
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = cs.onSurface,
+                                )
+                                Text(
+                                    text = contact.upiId,
+                                    fontSize = 11.sp,
+                                    color = cs.onSurfaceVariant,
+                                )
+                            }
+
+                            Text(
+                                text = "₹$amount",
+                                fontSize = 22.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = cs.onSurface,
+                                style = TextStyle(fontFeatureSettings = "tnum"),
+                            )
+                        }
+
+                        if (alert.phoneNumber.isNotBlank() || alert.callerName.isNotBlank()) {
+                            Spacer(modifier = Modifier.height(10.dp))
+                            HorizontalDivider(color = cs.outlineVariant)
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Text(
+                                text = "Recent Flagged Call: ${alert.callerName} (${alert.phoneNumber})",
+                                fontSize = 11.sp,
+                                color = cs.onSurfaceVariant,
+                                style = TextStyle(fontFeatureSettings = "tnum"),
+                            )
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(18.dp))
+
+                Button(
+                    onClick = onCancelPayment,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = cs.primary,
+                        contentColor = cs.onPrimary,
+                    ),
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp),
+                ) {
+                    Text(
+                        text = "Wait & Cancel Payment",
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
+
+                TextButton(
+                    onClick = onPayAnyway,
+                    contentPadding = PaddingValues(top = 6.dp, bottom = 0.dp),
+                ) {
+                    Text(
+                        text = "I verified independently · Pay ₹$amount anyway",
                         fontSize = 11.sp,
                         color = cs.onSurfaceVariant,
                         textAlign = TextAlign.Center,
