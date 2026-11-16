@@ -33,6 +33,7 @@ import androidx.compose.material.icons.automirrored.rounded.PhoneCallback
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.PhoneInTalk
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.Button
@@ -40,6 +41,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -65,6 +67,7 @@ import androidx.core.graphics.drawable.toBitmap
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.example.safepaydemo.helper.ProtectedAppInfo
 import com.example.safepaydemo.helper.ProtectedAppsRepository
 import com.example.safepaydemo.service.SafePayOverlayService
 import com.example.safepaydemo.telecom.CallManager
@@ -85,6 +88,9 @@ fun ProtectionScreen(
     var showLiveTranscriptDemo by remember {
         mutableStateOf(prefs.getBoolean("show_live_transcript_demo", false))
     }
+
+    var availableApps by remember { mutableStateOf(ProtectedAppsRepository.getAvailableTargetApps(context)) }
+    var enabledPackages by remember { mutableStateOf(ProtectedAppsRepository.getEnabledPackages(context)) }
 
     var overlayGranted by remember { mutableStateOf(Settings.canDrawOverlays(context)) }
     var micGranted by remember {
@@ -118,6 +124,8 @@ fun ProtectionScreen(
                 phoneStateGranted = ContextCompat.checkSelfPermission(context, Manifest.permission.READ_PHONE_STATE) == PackageManager.PERMISSION_GRANTED
                 contactsGranted = ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED
                 usageGranted = isUsageAccessGranted(context)
+                availableApps = ProtectedAppsRepository.getAvailableTargetApps(context)
+                enabledPackages = ProtectedAppsRepository.getEnabledPackages(context)
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                     notifGranted = ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
                 }
@@ -418,15 +426,59 @@ fun ProtectionScreen(
 
         Spacer(modifier = Modifier.height(24.dp))
 
-        Text(
-            text = "PROTECTED UPI & PAYMENT APPS",
-            style = MaterialTheme.typography.labelSmall,
-            color = cs.primary,
-        )
+        val activeCount = availableApps.count { enabledPackages.contains(it.packageName) }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = "PROTECTED UPI & PAYMENT APPS",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = cs.primary,
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Surface(
+                    shape = RoundedCornerShape(50),
+                    color = cs.primary.copy(alpha = 0.16f),
+                ) {
+                    Text(
+                        text = "$activeCount ACTIVE",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = cs.primary,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                    )
+                }
+            }
+
+            IconButton(
+                onClick = {
+                    availableApps = ProtectedAppsRepository.getAvailableTargetApps(context)
+                    enabledPackages = ProtectedAppsRepository.getEnabledPackages(context)
+                },
+                modifier = Modifier.size(24.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Refresh,
+                    contentDescription = "Refresh UPI apps",
+                    tint = cs.primary,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+        }
 
         Spacer(modifier = Modifier.height(8.dp))
 
-        ProtectedAppsSection(context = context)
+        ProtectedAppsSection(
+            context = context,
+            availableApps = availableApps,
+            enabledPackages = enabledPackages,
+            onTogglePackage = { pkg, enabled ->
+                ProtectedAppsRepository.setPackageEnabled(context, pkg, enabled)
+                enabledPackages = ProtectedAppsRepository.getEnabledPackages(context)
+            },
+        )
 
         Spacer(modifier = Modifier.height(24.dp))
 
@@ -484,10 +536,13 @@ fun ProtectionScreen(
 }
 
 @Composable
-private fun ProtectedAppsSection(context: Context) {
+private fun ProtectedAppsSection(
+    context: Context,
+    availableApps: List<ProtectedAppInfo>,
+    enabledPackages: Set<String>,
+    onTogglePackage: (String, Boolean) -> Unit,
+) {
     val cs = MaterialTheme.colorScheme
-    val availableApps = remember { ProtectedAppsRepository.getAvailableTargetApps(context) }
-    var enabledPackages by remember { mutableStateOf(ProtectedAppsRepository.getEnabledPackages(context)) }
 
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -580,8 +635,7 @@ private fun ProtectedAppsSection(context: Context) {
                         Switch(
                             checked = isChecked,
                             onCheckedChange = { enabled ->
-                                ProtectedAppsRepository.setPackageEnabled(context, app.packageName, enabled)
-                                enabledPackages = ProtectedAppsRepository.getEnabledPackages(context)
+                                onTogglePackage(app.packageName, enabled)
                             },
                             colors = SwitchDefaults.colors(
                                 checkedThumbColor = cs.surface,

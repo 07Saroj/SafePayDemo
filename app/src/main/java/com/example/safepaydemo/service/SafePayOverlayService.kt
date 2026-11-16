@@ -20,6 +20,7 @@ import com.example.safepaydemo.R
 import com.example.safepaydemo.audio.SpeakerphoneManager
 import com.example.safepaydemo.data.local.SafePayDatabase
 import com.example.safepaydemo.data.local.ScamLogEntity
+import com.example.safepaydemo.helper.ProtectedAppsRepository
 import com.example.safepaydemo.model.FraudClassifier
 import com.example.safepaydemo.model.RiskLevel
 import com.example.safepaydemo.model.ScamKeywordMatcher
@@ -252,9 +253,10 @@ class SafePayOverlayService : Service() {
                 }
             }
         }
-        val isPaymentApp = latestPackage in PAYMENT_AND_TEST_PACKAGES
+        val enabledTargets = ProtectedAppsRepository.getEnabledPackages(applicationContext)
+        val isPaymentApp = latestPackage in enabledTargets
         if (isPaymentApp) {
-            Log.i(TAG, "UsageEvents detected payment/test app in foreground: $latestPackage")
+            Log.i(TAG, "UsageEvents detected protected payment/demo app in foreground: $latestPackage")
         }
         isPaymentApp
     }.getOrDefault(false)
@@ -520,14 +522,5 @@ class SafePayOverlayService : Service() {
         private const val SIMULATED_NOTIFICATION_ID = 2002
         private const val MAX_CONTEXT_WORDS = 80
         private val WHITESPACE = Regex("\\s+")
-
-        private val PAYMENT_AND_TEST_PACKAGES = setOf(
-            "com.google.android.apps.nbu.paisa.user", // Google Pay
-            "com.phonepe.app",                       // PhonePe
-            "net.one97.paytm",                        // Paytm
-            "in.org.npci.upiapp",                     // BHIM UPI
-            "com.whatsapp",                           // WhatsApp Pay
-            "com.google.android.youtube",             // YouTube (demo testing)
-        )
     }
 }
