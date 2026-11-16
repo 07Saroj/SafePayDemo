@@ -196,6 +196,8 @@ object CallManager {
 
     @Suppress("DEPRECATION")
     fun setCall(call: Call, context: Context) {
+        appContext = context.applicationContext
+
         if (isSimulatedCall) {
             demoRingtone?.stop()
             demoRingtone = null
@@ -225,6 +227,9 @@ object CallManager {
         if (isSimulatedCall) {
             demoRingtone?.stop()
             demoRingtone = null
+            appContext?.let { ctx ->
+                SafePayInCallService.cancelNotification(ctx)
+            }
             val armed = armGuard || (!isSavedContact.value)
             _isCallGuardArmed.value = armed
             _callState.value = Call.STATE_ACTIVE
@@ -243,6 +248,10 @@ object CallManager {
                 }
             }
             return
+        }
+
+        (inCallServiceRef?.get() ?: appContext)?.let { ctx ->
+            SafePayInCallService.cancelNotification(ctx)
         }
 
         val call = activeCall ?: return

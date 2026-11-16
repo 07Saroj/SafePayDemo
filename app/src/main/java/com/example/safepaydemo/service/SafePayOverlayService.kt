@@ -160,6 +160,7 @@ class SafePayOverlayService : Service() {
             }
 
             ACTION_START_OVERLAY -> {
+                cancelSimulatedCallNotification()
                 val phoneNumber = intent.getStringExtra(EXTRA_PHONE_NUMBER) ?: ""
                 val isSavedContact = intent.getBooleanExtra(EXTRA_IS_SAVED_CONTACT, false)
                 val contactName = intent.getStringExtra(EXTRA_CONTACT_NAME) ?: ""
