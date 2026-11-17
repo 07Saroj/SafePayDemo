@@ -109,8 +109,8 @@ SafePayDemo/
 
 | Sustained Fraud Probability | Alert Level | Visual Indicator | Haptic & Guard Behavior |
 | :--- | :--- | :--- | :--- |
-| **Below 40%** *(or <12 words / <2 windows)* | **Safe** | Green Shield / Banner | Passive monitoring |
-| **40% to 70%** | **Yellow Warning** | Amber Overlay Banner | Visual caution + foreground UPI app check |
+| **Below 30%** *(or <12 words / <2 windows)* | **Safe** | Green Shield / Banner | Passive monitoring |
+| **30% to 70%** | **Yellow Warning** | Amber Overlay Banner | Visual caution + foreground UPI app check |
 | **Above 70%** | **Red Alert** | Red Overlay Banner | Haptic vibration pulse + persistent UPI payment warning |
 
 ---
