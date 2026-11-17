@@ -6,6 +6,7 @@ import ai.onnxruntime.OrtEnvironment
 import ai.onnxruntime.OrtSession
 import ai.onnxruntime.TensorInfo
 import android.content.Context
+import android.os.SystemClock
 import android.util.Log
 import org.json.JSONObject
 import java.io.File
@@ -66,8 +67,21 @@ class FraudClassifier private constructor(
                 inputs[TOKEN_TYPE_IDS] = tensorOf(LongArray(maxLength))
             }
 
+            val t0 = SystemClock.elapsedRealtimeNanos()
             val logit = session.run(inputs).use { result -> extractLogit(result[0].value) }
-            return sigmoid(logit)
+            val inferMs = (SystemClock.elapsedRealtimeNanos() - t0) / 1_000_000.0
+            val prob = sigmoid(logit)
+            Log.i(
+                "SafePayBench",
+                String.format(
+                    java.util.Locale.US,
+                    "ONNX_INFER | latency_ms=%.2f | words=%d | prob=%.4f",
+                    inferMs,
+                    clean.split(Regex("\\s+")).size,
+                    prob,
+                ),
+            )
+            return prob
         } finally {
             tensors.forEach { it.close() }
         }
@@ -140,6 +154,8 @@ class FraudClassifier private constructor(
             System.setProperty("ai.djl.offline", "true")
             System.setProperty("OPT_OUT_TRACKING", "true")
 
+            val tLoadStart = SystemClock.elapsedRealtimeNanos()
+
             try {
                 val modelFile = materializeAsset(app, MODEL_ASSET, MIN_MODEL_BYTES)
                 val tokenizerFile = materializeAsset(app, TOKENIZER_ASSET, MIN_TOKENIZER_BYTES)
@@ -160,7 +176,7 @@ class FraudClassifier private constructor(
                     Log.i(TAG, "Model inputs=$inputNames maxLength=$maxLength")
 
                     val tokenizer = createTokenizer(tokenizerFile, maxLength)
-                    return FraudClassifier(
+                    val classifier = FraudClassifier(
                         env = env,
                         session = session,
                         tokenizer = tokenizer,
@@ -168,6 +184,9 @@ class FraudClassifier private constructor(
                         hasAttentionMask = ATTENTION_MASK in inputNames,
                         hasTokenTypeIds = TOKEN_TYPE_IDS in inputNames,
                     )
+                    val loadMs = (SystemClock.elapsedRealtimeNanos() - tLoadStart) / 1_000_000.0
+                    Log.i("SafePayBench", String.format(java.util.Locale.US, "ONNX_LOAD | load_ms=%.2f | maxLength=%d", loadMs, maxLength))
+                    return classifier
                 } catch (t: Throwable) {
                     session.close()
                     throw t

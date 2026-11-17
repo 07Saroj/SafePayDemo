@@ -23,6 +23,7 @@ app/TempFolder/
 *.jks
 *.keystore
 *.p12
+safepay_device_benchmarks.txt
 
 # OS / Misc
 Thumbs.db

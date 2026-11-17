@@ -198,12 +198,14 @@ class AudioRecorder(
                     val rawText = result.split(" | BENCHMARK: ")[0].trim()
                     val cleanText = whisperEngine.cleanHallucinations(rawText)
 
+                    val benchmark = result.split(" | BENCHMARK: ").getOrNull(1) ?: ""
+                    Log.i("SafePayBench", "WHISPER_STT | benchmark=$benchmark | threads=$threads | text=\"$cleanText\"")
+
                     if (cleanText.isNotEmpty()) {
                         lastFullTranscript = whisperEngine.mergeTranscripts(lastFullTranscript, cleanText)
                     }
 
                     withContext(Dispatchers.Main) {
-                        val benchmark = result.split(" | BENCHMARK: ").getOrNull(1) ?: ""
                         onTranscriptUpdated("$lastFullTranscript | BENCHMARK: $benchmark")
                     }
                 }
