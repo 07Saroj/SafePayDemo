@@ -199,6 +199,7 @@ class SafePayOverlayService : Service() {
                 maxRiskLevel = RiskLevel.SAFE
                 smoothedProbability = 0f
                 consecutiveRiskyWindows = 0
+                lastClassifiedText = ""
                 accumulatedMatchedKeywords.clear()
                 segments.clear()
                 currentPartial = ""
@@ -410,7 +411,7 @@ class SafePayOverlayService : Service() {
             if (!isMonitoringActive) continue
 
             val wordCount = text.split(WHITESPACE).count { it.isNotEmpty() }
-            if (wordCount < MIN_WORDS_FOR_MODEL) {
+            if (wordCount < MIN_WORDS_FOR_MODEL || text == lastClassifiedText) {
                 continue
             }
             lastClassifiedText = text
@@ -439,7 +440,7 @@ class SafePayOverlayService : Service() {
             // Require at least 2 consecutive risky windows from the BERT model before escalating
             val effectiveLevel = if (consecutiveRiskyWindows >= 2) rawLevel else RiskLevel.SAFE
             val effectiveProbability = if (effectiveLevel == RiskLevel.SAFE) {
-                minOf(smoothedProbability, 0.39f)
+                minOf(smoothedProbability, RiskLevel.WARNING_THRESHOLD - 0.01f)
             } else {
                 smoothedProbability
             }

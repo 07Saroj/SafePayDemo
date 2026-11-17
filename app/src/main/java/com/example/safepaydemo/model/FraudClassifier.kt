@@ -128,9 +128,9 @@ class FraudClassifier private constructor(
     companion object {
         private const val TAG = "FraudClassifier"
 
-        const val MODEL_ASSET = "Text_Model2/BERT_model_quantized.onnx"
-        const val TOKENIZER_ASSET = "Text_Model2/tokenizer (2).json"
-        const val TOKENIZER_CONFIG_ASSET = "Text_Model2/tokenizer_config (2).json"
+        const val MODEL_ASSET = "Text_Model1/model_quant.onnx"
+        const val TOKENIZER_ASSET = "Text_Model1/tokenizer.json"
+        const val TOKENIZER_CONFIG_ASSET = "Text_Model1/tokenizer_config.json"
 
         private const val DEFAULT_MAX_LENGTH = 128
         private const val PAD_TOKEN_ID = 0L // [PAD] is id 0 for BERT-family vocabularies
