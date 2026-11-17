@@ -56,6 +56,8 @@ class SafePayOverlayService : Service() {
     private var currentIsSavedContact = false
     private var maxRiskProbability = 0f
     private var maxRiskLevel = RiskLevel.SAFE
+    private var smoothedProbability = 0f
+    private var consecutiveRiskyWindows = 0
     private val accumulatedMatchedKeywords = mutableSetOf<String>()
 
     @Volatile
@@ -195,6 +197,8 @@ class SafePayOverlayService : Service() {
                 currentIsSavedContact = isSavedContact
                 maxRiskProbability = 0f
                 maxRiskLevel = RiskLevel.SAFE
+                smoothedProbability = 0f
+                consecutiveRiskyWindows = 0
                 accumulatedMatchedKeywords.clear()
                 segments.clear()
                 currentPartial = ""
@@ -400,11 +404,16 @@ class SafePayOverlayService : Service() {
         words += partial.split(WHITESPACE)
         return words.filter { it.isNotEmpty() }.takeLast(MAX_CONTEXT_WORDS).joinToString(" ")
     }
-
+    private var lastClassifiedText = ""
     private suspend fun runInferenceLoop() {
         for (text in inferenceRequests) {
             if (!isMonitoringActive) continue
 
+            val wordCount = text.split(WHITESPACE).count { it.isNotEmpty() }
+            if (wordCount < MIN_WORDS_FOR_MODEL) {
+                continue
+            }
+            lastClassifiedText = text
             val keywordResult = ScamKeywordMatcher.evaluate(text)
             val modelProbability = try {
                 classifier?.predict(text) ?: 0f
@@ -412,31 +421,50 @@ class SafePayOverlayService : Service() {
                 Log.e(TAG, "Inference failed for text: \"$text\"", e)
                 0f
             }
-            //Probability on the basis of only model
-            val fusedProbability = modelProbability;
-            val level = RiskLevel.fromProbability(fusedProbability)
+
+            // Pure BERT model evaluation with EMA temporal smoothing to reject single-window OOD spikes
+            smoothedProbability = if (smoothedProbability == 0f) {
+                modelProbability
+            } else {
+                0.65f * modelProbability + 0.35f * smoothedProbability
+            }
+
+            val rawLevel = RiskLevel.fromProbability(smoothedProbability)
+            if (rawLevel == RiskLevel.WARNING || rawLevel == RiskLevel.ALERT) {
+                consecutiveRiskyWindows++
+            } else {
+                consecutiveRiskyWindows = 0
+            }
+
+            // Require at least 2 consecutive risky windows from the BERT model before escalating
+            val effectiveLevel = if (consecutiveRiskyWindows >= 2) rawLevel else RiskLevel.SAFE
+            val effectiveProbability = if (effectiveLevel == RiskLevel.SAFE) {
+                minOf(smoothedProbability, 0.39f)
+            } else {
+                smoothedProbability
+            }
 
             val previousLevel = maxRiskLevel
-            if (fusedProbability > maxRiskProbability) {
-                maxRiskProbability = fusedProbability
-                maxRiskLevel = level
+            if (effectiveProbability > maxRiskProbability) {
+                maxRiskProbability = effectiveProbability
+                maxRiskLevel = effectiveLevel
             }
             accumulatedMatchedKeywords.addAll(keywordResult.matchedKeywords)
 
             withContext(Dispatchers.Main) {
                 if (!isMonitoringActive) return@withContext
                 overlay?.updateRisk(
-                    probability = fusedProbability,
-                    level = level,
+                    probability = effectiveProbability,
+                    level = effectiveLevel,
                     matchedKeywords = keywordResult.matchedKeywords,
                 )
                 CallManager.updateLiveRisk(
-                    probability = fusedProbability,
-                    level = level,
+                    probability = effectiveProbability,
+                    level = effectiveLevel,
                     matchedKeywords = keywordResult.matchedKeywords.toList(),
                     transcript = text,
                 )
-                if ((level == RiskLevel.WARNING || level == RiskLevel.ALERT) && !firstAlertLoggedForCurrentCall) {
+                if ((effectiveLevel == RiskLevel.WARNING || effectiveLevel == RiskLevel.ALERT) && !firstAlertLoggedForCurrentCall) {
                     firstAlertLoggedForCurrentCall = true
                     val e2eMs = SystemClock.elapsedRealtime() - monitoringStartElapsedMs
                     val pssMb = Debug.getPss() / 1024.0
@@ -445,15 +473,15 @@ class SafePayOverlayService : Service() {
                         String.format(
                             java.util.Locale.US,
                             "E2E_ALERT | level=%s | prob=%.4f | time_since_call_start_ms=%d | app_pss_mb=%.1f | keywords=%s",
-                            level.name,
-                            fusedProbability,
+                            effectiveLevel.name,
+                            effectiveProbability,
                             e2eMs,
                             pssMb,
                             keywordResult.matchedKeywords.joinToString(";"),
                         ),
                     )
                 }
-                if ((level == RiskLevel.WARNING || level == RiskLevel.ALERT) && (previousLevel == RiskLevel.SAFE)) {
+                if ((effectiveLevel == RiskLevel.WARNING || effectiveLevel == RiskLevel.ALERT) && (previousLevel == RiskLevel.SAFE)) {
                     scheduleAutoRecedeTimer()
                 }
             }
@@ -595,6 +623,7 @@ class SafePayOverlayService : Service() {
         private const val SIMULATED_CHANNEL_ID = "safepay_simulated_calls_v1"
         private const val SIMULATED_NOTIFICATION_ID = 2002
         private const val MAX_CONTEXT_WORDS = 80
+        private const val MIN_WORDS_FOR_MODEL = 12
         private val WHITESPACE = Regex("\\s+")
     }
 }
