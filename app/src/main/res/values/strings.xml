@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">SafePay</string>
+    <string name="app_name">BSafepay</string>
 
     <!-- Risk tiers -->
     <string name="risk_safe">Safe</string>
@@ -39,6 +39,6 @@
 
     <!-- Call Guard Overlay Service -->
     <string name="notification_channel_name">Call Protection</string>
-    <string name="notification_title">SafePay Call Guard Active</string>
+    <string name="notification_title">BSafepay Call Guard Active</string>
     <string name="notification_text">Monitoring call for potential fraud</string>
 </resources>

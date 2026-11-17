@@ -14,7 +14,7 @@ android {
         applicationId = "com.example.safepaydemo"
         // DJL's Android artifacts (ai.djl.android:core) and DJL's java.nio.file usage
         // require API 26+, so minSdk is 26 rather than 24.
-        applicationIdSuffix = ".v3"
+        applicationIdSuffix = ".textmode1"
         minSdk = 26
         targetSdk = 37
         versionCode = 1
