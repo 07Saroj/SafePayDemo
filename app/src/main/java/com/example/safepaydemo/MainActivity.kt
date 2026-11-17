@@ -12,8 +12,12 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.safepaydemo.ui.MainNavigationScreen
+import com.example.safepaydemo.ui.onboarding.OnboardingScreen
 import com.example.safepaydemo.ui.theme.SafePayDemoTheme
 import com.example.safepaydemo.viewmodel.SafePayViewModel
 
@@ -34,15 +38,34 @@ class MainActivity : ComponentActivity() {
             permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
         }
 
+        val prefs = getSharedPreferences("safepay_demo_prefs", MODE_PRIVATE)
+
         setContent {
             SafePayDemoTheme {
-                val state by viewModel.state.collectAsStateWithLifecycle()
-                MainNavigationScreen(
-                    viewModel = viewModel,
-                    viewModelUiState = state,
-                    onMicClick = ::onMicClick,
-                    onOpenSettings = ::openAppSettings,
-                )
+                var onboardingCompleted by remember {
+                    mutableStateOf(prefs.getBoolean("onboarding_completed", false))
+                }
+
+                if (!onboardingCompleted) {
+                    OnboardingScreen(
+                        onComplete = {
+                            prefs.edit().putBoolean("onboarding_completed", true).apply()
+                            onboardingCompleted = true
+                        },
+                    )
+                } else {
+                    val state by viewModel.state.collectAsStateWithLifecycle()
+                    MainNavigationScreen(
+                        viewModel = viewModel,
+                        viewModelUiState = state,
+                        onMicClick = ::onMicClick,
+                        onOpenSettings = ::openAppSettings,
+                        onResetOnboarding = {
+                            prefs.edit().putBoolean("onboarding_completed", false).apply()
+                            onboardingCompleted = false
+                        },
+                    )
+                }
             }
         }
     }

@@ -11,7 +11,9 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
+import android.os.Debug
 import android.os.IBinder
+import android.os.SystemClock
 import android.provider.Settings
 import android.util.Log
 import androidx.core.app.NotificationCompat
@@ -61,6 +63,12 @@ class SafePayOverlayService : Service() {
 
     @Volatile
     private var isLogSavedForCurrentCall = false
+
+    @Volatile
+    private var monitoringStartElapsedMs = 0L
+
+    @Volatile
+    private var firstAlertLoggedForCurrentCall = false
 
     private var autoRecedeJob: Job? = null
     private var simulationScheduleJob: Job? = null
@@ -180,6 +188,8 @@ class SafePayOverlayService : Service() {
 
                 isMonitoringActive = true
                 isLogSavedForCurrentCall = false
+                monitoringStartElapsedMs = SystemClock.elapsedRealtime()
+                firstAlertLoggedForCurrentCall = false
                 currentPhoneNumber = phoneNumber
                 currentContactName = contactName
                 currentIsSavedContact = isSavedContact
@@ -402,7 +412,8 @@ class SafePayOverlayService : Service() {
                 Log.e(TAG, "Inference failed for text: \"$text\"", e)
                 0f
             }
-            val fusedProbability = maxOf(modelProbability, keywordResult.hotlistRiskScore)
+            //Probability on the basis of only model
+            val fusedProbability = modelProbability;
             val level = RiskLevel.fromProbability(fusedProbability)
 
             val previousLevel = maxRiskLevel
@@ -425,6 +436,23 @@ class SafePayOverlayService : Service() {
                     matchedKeywords = keywordResult.matchedKeywords.toList(),
                     transcript = text,
                 )
+                if ((level == RiskLevel.WARNING || level == RiskLevel.ALERT) && !firstAlertLoggedForCurrentCall) {
+                    firstAlertLoggedForCurrentCall = true
+                    val e2eMs = SystemClock.elapsedRealtime() - monitoringStartElapsedMs
+                    val pssMb = Debug.getPss() / 1024.0
+                    Log.i(
+                        "SafePayBench",
+                        String.format(
+                            java.util.Locale.US,
+                            "E2E_ALERT | level=%s | prob=%.4f | time_since_call_start_ms=%d | app_pss_mb=%.1f | keywords=%s",
+                            level.name,
+                            fusedProbability,
+                            e2eMs,
+                            pssMb,
+                            keywordResult.matchedKeywords.joinToString(";"),
+                        ),
+                    )
+                }
                 if ((level == RiskLevel.WARNING || level == RiskLevel.ALERT) && (previousLevel == RiskLevel.SAFE)) {
                     scheduleAutoRecedeTimer()
                 }

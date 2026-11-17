@@ -49,6 +49,7 @@ fun MainNavigationScreen(
     viewModelUiState: SafePayViewModel.UiState,
     onMicClick: () -> Unit,
     onOpenSettings: () -> Unit,
+    onResetOnboarding: () -> Unit = {},
 ) {
     var selectedTab by remember { mutableIntStateOf(0) }
     var isInMicSandbox by remember { mutableStateOf(false) }
@@ -58,7 +59,7 @@ fun MainNavigationScreen(
         containerColor = cs.background,
         bottomBar = {
             NavigationBar(
-                containerColor = cs.surface, // #181A1D
+                containerColor = cs.surface,
                 contentColor = cs.onSurface,
             ) {
                 NavigationTab.entries.forEachIndexed { index, tab ->
@@ -86,7 +87,7 @@ fun MainNavigationScreen(
                             selectedTextColor = cs.onSurface,
                             unselectedIconColor = cs.onSurfaceVariant,
                             unselectedTextColor = cs.onSurfaceVariant,
-                            indicatorColor = cs.secondaryContainer, // #28313B pill
+                            indicatorColor = cs.secondaryContainer,
                         ),
                     )
                 }
@@ -116,6 +117,7 @@ fun MainNavigationScreen(
                     3 -> ScamVaultScreen()
                     4 -> ProtectionScreen(
                         onOpenLiveMicSandbox = { isInMicSandbox = true },
+                        onLaunchOnboarding = onResetOnboarding,
                     )
                 }
             }

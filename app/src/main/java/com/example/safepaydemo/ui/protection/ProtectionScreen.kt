@@ -34,6 +34,9 @@ import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.PhoneInTalk
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.RocketLaunch
+import androidx.compose.material.icons.rounded.Refresh
+//import androidx.compose.material.icons.rounded.RocketLaunch
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.Button
@@ -75,6 +78,7 @@ import com.example.safepaydemo.telecom.CallManager
 @Composable
 fun ProtectionScreen(
     onOpenLiveMicSandbox: () -> Unit,
+    onLaunchOnboarding: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -489,6 +493,26 @@ fun ProtectionScreen(
         )
 
         Spacer(modifier = Modifier.height(8.dp))
+
+        // Launch Setup Wizard
+//        OutlinedButton(
+//            onClick = onLaunchOnboarding,
+//            shape = RoundedCornerShape(12.dp),
+//            modifier = Modifier
+        // Launch Setup Wizard
+        OutlinedButton(
+            onClick = onLaunchOnboarding,
+            shape = RoundedCornerShape(12.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(50.dp),
+        ) {
+            Icon(imageVector = Icons.Rounded.RocketLaunch, contentDescription = null, tint = cs.primary)
+            Spacer(modifier = Modifier.width(8.dp))
+            Text("Launch Setup Wizard", fontWeight = FontWeight.SemiBold, color = cs.primary)
+        }
+
+        Spacer(modifier = Modifier.height(12.dp))
 
         // Simulate Incoming Scam Call
         Button(
