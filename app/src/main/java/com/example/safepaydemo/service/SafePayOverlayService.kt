@@ -623,7 +623,7 @@ class SafePayOverlayService : Service() {
         private const val CHANNEL_ID = "safepay_call_guard_channel"
         private const val SIMULATED_CHANNEL_ID = "safepay_simulated_calls_v1"
         private const val SIMULATED_NOTIFICATION_ID = 2002
-        private const val MAX_CONTEXT_WORDS = 80
+        private const val MAX_CONTEXT_WORDS = 45
         private const val MIN_WORDS_FOR_MODEL = 12
         private val WHITESPACE = Regex("\\s+")
     }

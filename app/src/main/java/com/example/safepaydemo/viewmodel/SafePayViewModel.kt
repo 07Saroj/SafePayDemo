@@ -298,7 +298,7 @@ class SafePayViewModel(application: Application) : AndroidViewModel(application)
         const val TAG = "SafePayViewModel"
 
         /** Recent-words window fed to the model (128 tokens ~ 90-100 English words). */
-        const val MAX_CONTEXT_WORDS = 80
+        const val MAX_CONTEXT_WORDS = 45
 
         const val RESET_RESTART_DELAY_MS = 350L
         const val VIBRATION_MS = 500L
