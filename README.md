@@ -15,7 +15,7 @@ All speech-to-text transcription, neural inference, keyword tagging, and call hi
 * **Complete Privacy:** Protects caller confidentiality, financial conversations, and local Scam Vault records.
 
 ---
-
+[![SafePayDemo](https://img.youtube.com/vi/HEftmDNvI_U?si=QPztgM-4QdipRJKi/0.jpg)](https://www.youtube.com/watch?v=HEftmDNvI_U?si=QPztgM-4QdipRJKi)
 ## Architecture & Data Flow
 
 ```text
